@@ -1,0 +1,174 @@
+// החוקים של המצב הרגיל. בלי DOM ובלי ציור. rnd מגיע מבחוץ, כדי שאפשר יהיה לבדוק
+import { DAYS, START, STARS, FORECAST_TRUTH, BASE_CAPACITY, GRANDMA, LIMITS, SKIES, PLACES, UPGRADES, ADS, EVENT, EVENTS, WAGE, STAND_PAYS } from './data.js';
+
+export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+function rollWeather(rnd) {
+  let r = rnd(), id = 'sun';
+  for (const k in SKIES) { r -= SKIES[k].chance; if (r < 0) { id = k; break; } }
+  const [a, b] = SKIES[id].temp;
+  return { sky: id, temp: a + Math.floor(rnd() * (b - a + 1)) };
+}
+
+export function newSeason(rnd = Math.random) {
+  const shift = () => Math.floor(rnd() * 3) - 1;
+  const s = {
+    // הטעם האהוב בכל מקום משתנה בכל עונה. notes: מה הכי הצליח עד עכשיו
+    tastes: Object.fromEntries(PLACES.map(L => [L.id, { lemon: L.lemon + shift(), sugar: L.sugar + shift() }])), notes: {}, ad: null, cheap: 0, event: null,
+    day: 0, phase: 'morning', cash: START.cash, rep: START.rep, up: {}, grandma: false, report: null,
+    plan: { place: 0, lemon: 5, sugar: 4, ice: 2, cups: 30, price: 4, ad: null },
+    want: 30      // כמה כוסות השחקן ביקש. ביום עני מכינים פחות, וכשיש כסף חוזרים לכמות הזו
+  };
+  nextDay(s, rnd);
+  return s;
+}
+
+export function nextDay(s, rnd = Math.random) {
+  s.day++;
+  s.phase = 'morning';
+  s.report = null;
+  if (s.day === 1) {
+    s.weather = { sky: 'sun', temp: 28 };
+    s.forecast = s.weather;
+  } else {
+    s.weather = rollWeather(rnd);
+    s.forecast = rnd() < FORECAST_TRUTH ? s.weather : rollWeather(rnd);
+  }
+  s.plan.staff = level(s, 'helper');
+  s.event = rollEvent(s, rnd);
+  s.plan.ad = null;
+  s.plan.cups = s.want;
+  fitPlan(s);
+}
+
+export const idealIce = temp => clamp(Math.round((temp - 16) / 5), 0, 4);
+const isEvent = (s, id, place) => !!s.event && s.event.id === id && (!place || s.event.place === place.id);
+export const tasteOf = (s, place) => s.tastes?.[place.id] || place;     // בשמירות ישנות אין טעמים משלהן
+export const weatherAt = (place, w) => place.indoor || w;
+export const unitCost = (p, s) => ((p.lemon * (isEvent(s, 'lemons') ? EVENT.lemon : 1) + p.sugar) / 8 + 0.2 + p.ice * 0.1) * (s.cheap ? EVENT.dealCut : 1);
+export const adCost = s => (s.plan.ad && !s.ad ? ADS[s.plan.ad].price : 0);
+export const canAdvertise = (s, id) => !s.ad && s.cash >= ADS[id].price + PLACES[s.plan.place].rent;
+export const ordered = s => (isEvent(s, 'order') && s.event.yes ? s.event.cups : 0);
+
+function rollEvent(s, rnd) {
+  const last = s.event?.id, roll = rnd(), pick = rnd(), a = rnd(), b = rnd();
+  if (s.day < EVENT.from || roll > EVENT.chance) return null;
+  const open = PLACES.filter((L, i) => placeOpen(s, i)), cap = capacity(s), price = Math.round(cap * 0.7 / 5) * 5;
+  const ids = Object.keys(EVENTS).filter(id => id !== last && (id !== 'deal' || (!s.cheap && s.cash >= price * 2 && s.day < DAYS - 1)) && (id !== 'rival' || open.length > 1));
+  const e = { id: ids[Math.floor(pick * ids.length)] };
+  if (e.id === 'bus' || e.id === 'rival') e.place = open[Math.floor(a * open.length)].id;
+  if (e.id === 'order') { e.cups = Math.max(10, Math.round(cap * (0.25 + a * 0.35) / 5) * 5); e.pay = e.cups * (3 + Math.floor(b * 4)); }
+  if (e.id === 'deal') e.price = price;
+  return e;
+}
+export const needsAnswer = s => !!s.event && ['order', 'deal'].includes(s.event.id) && s.event.yes === undefined;
+export function answer(s, yes) {
+  s.event.yes = yes;
+  if (yes && s.event.id === 'deal') { s.cash -= s.event.price; s.cheap = EVENT.dealDays; }
+  fitPlan(s);
+}
+export const level = (s, id) => +(s.up[id] || 0);          // בשמירות ישנות זה true, כלומר רמה 1
+export const nextPrice = (s, id) => UPGRADES[id].price[level(s, id)];   // undefined כשהגענו לרמה העליונה
+export const staff = s => Math.min(s.plan.staff ?? level(s, 'helper'), level(s, 'helper'));    // כמה עובדים באים היום
+export const wages = s => staff(s) * WAGE;
+export const fullCapacity = s => Object.keys(UPGRADES).reduce((n, id) => n + level(s, id) * (UPGRADES[id].cups || 0), BASE_CAPACITY);
+export const capacity = s => fullCapacity(s) - (level(s, 'helper') - staff(s)) * UPGRADES.helper.cups;
+export const placeOpen = (s, i) => s.rep >= PLACES[i].rep && (i === 0 || s.cash >= PLACES[i].rent + 20);
+export const maxCups = s => clamp(Math.floor((s.cash - PLACES[s.plan.place].rent - adCost(s) - wages(s)) / unitCost(s.plan, s)), 0, capacity(s));
+
+// שומר שהתוכנית תהיה אפשרית: מיקום פתוח, ערכים בטווח, ולא יותר כוסות ממה שיש כסף וזמן להכין
+export function fitPlan(s) {
+  const p = s.plan;
+  if (!placeOpen(s, p.place)) p.place = 0;
+  if (p.ad && !canAdvertise(s, p.ad)) p.ad = null;
+  p.staff = staff(s);
+  while (p.staff && s.cash < PLACES[p.place].rent + adCost(s) + wages(s)) p.staff--;
+  for (const k in LIMITS) p[k] = clamp(p[k], ...LIMITS[k]);
+  p.cups = clamp(p.cups, 0, maxCups(s));
+}
+
+export const interested = (s, place, sky, ad = s.ad?.id || s.plan.ad) => {
+  const w = weatherAt(place, sky);
+  return Math.round((place.crowd * SKIES[w.sky].crowd * (0.5 + (w.temp - 16) / 20) * (0.6 + 0.8 * s.rep / 100) * (s.up.sign ? 1.2 : 1) + (isEvent(s, 'bus', place) ? EVENT.bus : 0))
+    * (ad ? 1 + ADS[ad].boost : 1) * (isEvent(s, 'rival', place) ? EVENT.rival : 1));
+};
+
+// מה הכי מפריע בטעם
+function complaint(d) {
+  const [k] = Object.keys(d).sort((a, b) => Math.abs(d[b]) - Math.abs(d[a]));
+  if (!d[k]) return 'perfect';
+  return k + (d[k] > 0 ? 'High' : 'Low');
+}
+
+// היום מחושב בבת אחת ונשמר מיד. המסך רק מציג את רשימת הלקוחות
+export function openDay(s, rnd = Math.random) {
+  fitPlan(s);
+  const p = s.plan, place = PLACES[p.place], w = weatherAt(place, s.weather), unit = unitCost(p, s), cap = capacity(s), love = tasteOf(s, place), ad = adCost(s), wage = wages(s);
+  const before = s.cash, repBefore = s.rep, made = p.cups, cost = Math.round(made * unit);
+  const diff = { lemon: p.lemon - love.lemon, sugar: p.sugar - love.sugar, ice: p.ice - idealIce(w.temp) };
+  const taste = Math.max(0, 100 - (16 * Math.abs(diff.lemon) + 16 * Math.abs(diff.sugar) + 18 * Math.abs(diff.ice)) * (place.picky || 1));
+  if (ad) s.ad = { id: p.ad, left: ADS[p.ad].days };
+  // הזמנה מראש יוצאת ראשונה, ומה שנשאר נמכר בדוכן
+  const order = ordered(s), orderFail = order > made, given = orderFail ? 0 : order, orderPay = given ? s.event.pay : 0, stock = made - given;
+  const say = complaint(diff), customers = [], count = { sold: 0, pricey: 0, soldout: 0, queue: 0 };
+  let satisfaction = 0;
+  for (let i = interested(s, place, w); i > 0; i--) {
+    const noise = (rnd() + rnd() + rnd() + rnd() - 2) * 2.04;
+    const budget = place.pays + level(s, 'stand') * STAND_PAYS + (w.temp - 26) * 0.12 + (s.rep - 50) * 0.04 + noise;
+    let result = 'sold', sat = null;
+    if (p.price > budget) result = 'pricey';
+    else if (count.sold >= stock) result = made >= cap ? 'queue' : 'soldout';
+    if (result === 'sold') sat = clamp(taste + clamp((budget - p.price) * 4, 0, 10), 0, 100);
+    else if (result !== 'pricey') sat = s.up.music ? 45 : 25;
+    if (sat !== null) satisfaction += sat;
+    count[result]++;
+    customers.push({ result, sat, say: result === 'sold' ? say : result });
+  }
+  const wanted = customers.length - count.pricey, left = stock - count.sold;
+  const income = count.sold * p.price, refund = Math.round(left * unit * (s.up.cooler ? 0.85 : 0.7));
+  s.cash += income + orderPay + refund - cost - place.rent - ad - wage;
+  if (wanted) s.rep += (satisfaction / wanted - s.rep) * 0.25;
+  const critic = isEvent(s, 'critic') && made ? (taste >= 85 ? EVENT.critic : taste < 60 ? -EVENT.critic : 0) : 0;
+  s.rep = clamp(s.rep + critic - (orderFail ? EVENT.fail : 0), 0, 100);
+  // פנקס: המתכון שהכי הצליח במקום הזה, בלי להתחשב בקרח
+  const near = 100 - 16 * (Math.abs(diff.lemon) + Math.abs(diff.sugar)), notes = s.notes ||= {};
+  if (count.sold && !(notes[place.id]?.near >= near)) notes[place.id] = { lemon: p.lemon, sugar: p.sugar, near };
+  if (s.ad && !--s.ad.left) s.ad = null;
+  if (s.cheap) s.cheap--;
+  let gift = 0;
+  if (s.cash < GRANDMA.below && !s.grandma && s.day < DAYS) { gift = GRANDMA.gift; s.cash += gift; s.grandma = true; }
+  s.report = {
+    ...count, visitors: customers.length, made, left, income, cost, rent: place.rent, refund, gift, before, ad, wage, given, orderPay, orderFail, critic, event: s.event?.id || null,
+    profit: income + orderPay + refund - cost - place.rent - ad - wage, repBefore, repAfter: s.rep, taste, say
+  };
+  s.report.hint = hint(s.report);
+  s.phase = 'evening';
+  return customers;
+}
+
+// הרמז של הערב: הבעיה שעלתה הכי הרבה
+function hint(r) {
+  if (!r.made) return 'none';
+  const n = r.visitors || 1;
+  const costs = {
+    soldout: r.soldout,
+    queue: r.queue,
+    taste: r.sold * (100 - r.taste) / 100 * 1.2,
+    pricey: Math.max(0, r.pricey - n * 0.55),
+    left: r.left > r.made * 0.25 ? r.left * 0.6 : 0
+  };
+  const [k] = Object.keys(costs).sort((a, b) => costs[b] - costs[a]);
+  if (costs[k] < 2) return 'good';
+  return k === 'taste' ? r.say : k;
+}
+
+export function buyUpgrade(s, id) {
+  const price = nextPrice(s, id);
+  if (!price || s.cash < price) return false;
+  s.cash -= price;
+  s.up[id] = level(s, id) + 1;
+  return true;
+}
+
+export const isLastDay = s => s.day >= DAYS;
+export const stars = cash => STARS.filter(v => cash >= v).length;

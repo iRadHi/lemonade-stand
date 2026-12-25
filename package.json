@@ -1,0 +1,19 @@
+{
+  "name": "lemonade-stand",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "vite build",
+    "test": "node --test test/economy.test.js test/kid.test.js",
+    "sim": "node test/sim.js"
+  },
+  "devDependencies": {
+    "vite": "^8.4.6"
+  },
+  "dependencies": {
+    "@fontsource-variable/rubik": "^5.3.1",
+    "three": "^0.188.0"
+  }
+}

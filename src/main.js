@@ -1,0 +1,75 @@
+import '@fontsource-variable/rubik';
+import './style.css';
+import { createWorld } from './world/world.js';
+import { regular } from './ui/regular.js';
+import { kid } from './ui/kid.js';
+import { newKid } from './rules/kid.js';
+import { load, save } from './save.js';
+import { soundOn } from './audio.js';
+import { say, hasVoice } from './speech.js';
+import { dialog, num, wait } from './ui/dom.js';
+
+const app = document.getElementById('app');
+app.innerHTML = '<header hidden><button class="home" aria-label="למסך הפתיחה">🏠</button><div class="hud"></div></header><div class="world"></div><main class="panel"></main>';
+const [header, hud, root, panel] = ['header', '.hud', '.world', '.panel'].map(q => app.querySelector(q));
+const world = createWorld(root);
+// הכול נשמר בכל שלב, אז טעינה מחדש היא הדרך הפשוטה לעצור כל מה שרץ
+app.querySelector('.home').onclick = () => location.reload();
+
+function home() {
+  app.classList.add('at-home');
+  const s = load('regular'), best = load('best');
+  world.view('home'); world.weather('sun'); world.stand([]); visitors();
+  panel.innerHTML = `<h1>דוכן הלימונדה</h1>
+    <button class="mode big" data-mode="regular"><i>🍋</i><span>${s && s.day > 1 ? `ממשיכים, יום ${s.day}` : 'משחקים'}<small>${s && s.day > 1 ? `${num(s.cash)} ₪ בקופה` : 'מנהלים דוכן במשך 14 ימים'}</small></span></button>
+    <button class="mode" data-mode="kid"><i>🧒</i><span>צעירים<small>סופרים ומכינים לימונדה</small></span></button>
+    <div class="row">${s && s.day > 1 ? '<button class="link" data-new>עונה חדשה</button>' : ''}<button class="link" data-parents>להורים</button></div>${best ? `<p class="best">השיא: ${num(best)} ₪</p>` : ''}`;
+  panel.querySelectorAll('[data-mode]').forEach(b => { b.onclick = () => {
+    app.classList.remove('at-home'); world.clear(); header.hidden = false; panel.innerHTML = '';
+    app.dataset.mode = b.dataset.mode;
+    (b.dataset.mode === 'kid' ? kid : regular)(world, panel, hud);
+  }; });
+  const fresh = panel.querySelector('[data-new]');
+  if (fresh) fresh.onclick = async () => { if (await dialog('<h2>להתחיל עונה חדשה?</h2><p>העונה הנוכחית תימחק. השיא נשמר.</p>', ['מתחילים מחדש', 'ביטול']) === 0) { save('regular', null); home(); } };
+  // שער להורים: לחיצה ארוכה
+  const gate = panel.querySelector('[data-parents]');
+  let timer = 0;
+  const off = () => { clearTimeout(timer); gate.classList.remove('press'); };
+  gate.onpointerdown = () => { gate.textContent = 'ממשיכים ללחוץ...'; gate.classList.add('press'); timer = setTimeout(() => { off(); gate.textContent = 'להורים'; parents(); }, 1500); };
+  gate.onpointerup = gate.onpointerleave = gate.onpointercancel = () => { off(); gate.textContent = 'להורים: לחיצה ארוכה'; };
+  gate.oncontextmenu = e => e.preventDefault();
+}
+
+// במסך הפתיחה הדוכן כבר עובד: לקוחות באים, קונים ושותים
+let open = false;
+async function visitors() {
+  if (open) return;
+  open = true;
+  for (let i = 0; app.classList.contains('at-home'); i++) {
+    const w = world.walker(i), on = () => app.classList.contains('at-home');
+    const go = (a, b) => new Promise(done => { const t0 = performance.now(); (function f(now) { if (!on()) return done(); const t = Math.min(1, Math.max(0, now - t0) / 2600); w.at(a + (b - a) * t); if (t < 1) requestAnimationFrame(f); else done(); })(t0); });
+    await go(0, 0.5); if (!on()) break;
+    w.order(); await wait(900); if (!on()) break;
+    await w.serve(); if (!on()) break;
+    w.pay(); await wait(500); if (!on()) break;
+    w.drink('love'); await wait(2500); if (!on()) break;
+    go(0.5, 1).then(() => w.remove()); await wait(900);
+  }
+  open = false;
+}
+
+async function parents() {
+  const k = load('kid') || newKid(), NAMES = ['ספירה עד 3', 'ספירה עד 5', 'ספרות עד 10', 'אחד יותר, אחד פחות', 'חיבור עד 10'];
+  const p = dialog(`<h2>להורים</h2><label>שלב במצב צעירים<select id="p-level"><option value="0">אוטומטי (עכשיו: ${k.level})</option>${NAMES.map((n, i) => `<option value="${i + 1}" ${!k.auto && k.level === i + 1 ? 'selected' : ''}>${i + 1}. ${n}</option>`).join('')}</select></label>
+    <label class="check"><input type="checkbox" id="p-sound" ${soundOn() ? 'checked' : ''}> צלילים והקראה</label>
+    <button class="soft" id="p-voice">בדיקת קול</button><p id="p-note">${hasVoice() ? '' : 'אין במכשיר הזה קול עברי. המשחק ידגים הכול על המסך.'}</p>
+    <h3>מה תורגל</h3>${Object.keys(k.practice).length ? `<ul>${Object.entries(k.practice).map(([l, v]) => `<li>${NAMES[l - 1]}: ${v.first} מתוך ${v.done} בניסיון ראשון</li>`).join('')}</ul>` : '<p>עוד לא שיחקו במצב צעירים.</p>'}`, ['שמירה']);
+  const level = document.getElementById('p-level'), sound = document.getElementById('p-sound');
+  sound.onchange = () => save('sound', sound.checked);
+  document.getElementById('p-voice').onclick = () => say('שלום! שלושה לימונים, בבקשה.');
+  await p;
+  const v = +level.value;
+  if (k.auto ? v > 0 : v !== k.level) { k.auto = !v; if (v) k.level = v; k.recent = []; save('kid', k); }
+  home();
+}
+home();

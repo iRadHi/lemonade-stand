@@ -1,0 +1,196 @@
+// המצב הרגיל: בוקר, יום, ערב. החוקים ב-rules/economy.js
+import * as E from '../rules/economy.js';
+import { DAYS, STARS, SKIES, PLACES, UPGRADES, LIMITS, FORECAST_TRUTH, ADS, EVENT, EVENTS, WAGE } from '../rules/data.js';
+import { load, save } from '../save.js';
+import { pop, coin, happy } from '../audio.js';
+import { screen, dialog, num } from './dom.js';
+
+const SAY = {
+  perfect: '😍 מושלם!', lemonHigh: '😖 חמוץ מדי!', lemonLow: '😕 חסר לימון', sugarHigh: '😝 מתוק מדי!', sugarLow: '😕 לא מספיק מתוק',
+  iceHigh: '🥶 יותר מדי קרח', iceLow: '😓 פושר...', pricey: '💸 יקר לי', soldout: '😢 נגמר?!', queue: '😤 התור ארוך'
+};
+const HINT = {
+  good: 'יום מצוין! אפשר לנסות מחיר קצת יותר גבוה, או מקום חדש.',
+  none: 'לא הכנתם לימונדה היום, אז לא היה מה למכור.',
+  lemonHigh: 'הלקוחות אמרו שחמוץ מדי. אולי פחות לימונים?', lemonLow: 'הלקוחות ביקשו יותר טעם של לימון.',
+  sugarHigh: 'הלקוחות אמרו שמתוק מדי. אולי פחות סוכר?', sugarLow: 'הלקוחות רצו לימונדה מתוקה יותר.',
+  iceHigh: 'היה יותר מדי קרח ליום כזה.', iceLow: 'הלימונדה הייתה פושרת. ביום חם שמים יותר קרח.'
+};
+const hintText = r => ({
+  soldout: `${r.soldout} לקוחות הלכו כי נגמרה הלימונדה. כדאי להכין יותר.`,
+  pricey: `${r.pricey} אנשים אמרו שיקר להם. אולי להוריד מעט את המחיר?`,
+  left: `נשארו ${r.left} כוסות. מחר אפשר להכין פחות, או למשוך יותר אנשים.`
+}[r.hint] || HINT[r.hint]);
+
+export async function regular(world, panel, hud) {
+  const s = load('regular') || E.newSeason(), keep = () => save('regular', s);
+  const showHud = (cash = s.cash, rep = s.rep) => { hud.innerHTML = `<span>🪙 <b>${num(cash)}</b> ₪</span><span>💛 <b>${Math.round(rep)}</b></span><span>📅 <b>${s.day}</b>/${DAYS}</span>`; };
+  const dress = () => { world.view(s.phase === 'morning' ? 'morning' : 'evening'); world.level(1); world.weather(s.phase === 'morning' ? s.forecast.sky : s.weather.sky); world.stand(Object.keys(s.up).map(k => UPGRADES[k].icon)); };
+
+  for (;;) {
+    keep(); world.clear(); dress(); showHud();
+    if (s.phase === 'morning') { await morning(); const list = E.openDay(s); keep(); await day(list); }
+    dress(); showHud();
+    await evening();
+    if (E.isLastDay(s)) { await finale(); Object.keys(s).forEach(k => delete s[k]); Object.assign(s, E.newSeason()); } else E.nextDay(s);
+  }
+
+  /* ---------- בוקר ---------- */
+  async function morning() {
+    const p = s.plan, f = s.forecast;
+    if (E.needsAnswer(s)) await ask();
+    let recipe = false;          // צעד ראשון: מקום ופרסום. צעד שני: מתכון וכוסות
+    const step = (key, icon, title, unit, by = 1) => {
+      const label = title.split(' <')[0];
+      const [a, b] = key === 'cups' ? [0, E.maxCups(s)] : LIMITS[key];
+      return `<div class="step"><span class="s-label">${icon} ${title}</span><div class="s-row"><button data-act="${key}-${by}" aria-label="עוד ${label}" ${p[key] >= b ? 'disabled' : ''}>+</button><output>${p[key]}${unit || ''}</output><button data-act="${key}--${by}" aria-label="פחות ${label}" ${p[key] <= a ? 'disabled' : ''}>−</button></div></div>`;
+    };
+    return screen(panel, () => {
+      const unit = E.unitCost(p, s), gain = p.price - unit, L = PLACES[p.place], own = E.level(s, 'helper'), note = s.notes?.[L.id], order = E.ordered(s), w = E.weatherAt(L, f);
+      if (!recipe) return `
+        <div class="forecast"><span class="big-icon">${SKIES[f.sky].icon}</span><div><b>${SKIES[f.sky].name}, ${f.temp}°</b><small>${s.day === 1 ? 'היום הראשון: התחזית בטוחה' : `התחזית נכונה ב־${FORECAST_TRUTH * 100}% מהימים`}</small></div></div>
+        <div class="places">${PLACES.map((L, i) => { const open = E.placeOpen(s, i); return `<button data-act="place-${i}" class="${i === p.place ? 'on' : ''}" aria-pressed="${i === p.place}" ${open ? '' : 'disabled'}>${L.icon} ${L.name}<small>${open ? (L.rent ? `שכירות ${L.rent} ₪` : 'חינם') : s.rep < L.rep ? `🔒 מוניטין ${L.rep}` : `🔒 צריך ${L.rent + 20} ₪`}</small></button>`; }).join('')}</div>
+        ${s.event ? `<p class="m-event"><i>${EVENTS[s.event.id].icon}</i><span><b>${EVENTS[s.event.id].name}</b> ${eventText()}</span></p>` : ''}
+        <div class="m-ads"><span>📣 פרסום</span>${s.ad ? `<b>${ADS[s.ad.id].icon} ${ADS[s.ad.id].name} עובד ${s.ad.left === 1 ? 'היום, יום אחרון' : `עוד ${s.ad.left} ימים`}</b>` : Object.entries(ADS).map(([k, a]) => `<button data-act="ad-${k}" class="${p.ad === k ? 'on' : ''}" aria-pressed="${p.ad === k}" ${E.canAdvertise(s, k) ? '' : 'disabled'}>${a.icon} ${a.name}<small>+${a.boost * 100}% אנשים<br>${a.days > 1 ? `${a.days} ימים` : 'יום אחד'}</small><em>${a.price} ₪</em></button>`).join('')}</div>
+        <div class="n-go"><button class="main" data-act="recipe">למתכון ולמחיר</button></div>`;
+      return `
+        <div class="m-where"><button class="soft" data-act="back">→ חזרה</button><span><b>${L.icon} ${L.name}</b> ${SKIES[w.sky].icon} ${w.temp}°${L.indoor ? ' ממוזג' : ''}${p.ad || s.ad ? ` ${ADS[p.ad || s.ad.id].icon}` : ''}${s.event ? ` ${EVENTS[s.event.id].icon}` : ''}</span></div>
+        <h3>מתכון <small>${note ? `הכי הצליח כאן: 🍋 ${note.lemon} 🥄 ${note.sugar}` : 'עוד לא ניסיתם כאן. הטעם שונה בכל מקום'}</small></h3>
+        <div class="steps three">${step('lemon', '🍋', 'לימון')}${step('sugar', '🥄', 'סוכר')}${step('ice', '🧊', 'קרח')}</div>
+        <div class="steps two">${step('cups', '🥤', `כוסות <small>עד ${E.maxCups(s)}</small>`, '', 5)}${step('price', '🏷️', 'מחיר', ' ₪')}</div>
+        ${own ? `<div class="m-staff"><span>🧑‍🍳 עובדים היום <small>${WAGE} ₪ ליום לכל אחד</small></span><button data-act="staff--1" aria-label="פחות עובדים" ${E.staff(s) ? '' : 'disabled'}>−</button><output>${E.staff(s)}</output><button data-act="staff-1" aria-label="עוד עובדים" ${E.staff(s) < own ? '' : 'disabled'}>+</button></div>` : ''}
+        ${order ? `<p class="m-order ${p.cups < order ? 'bad' : ''}">🎂 ${p.cups < order ? `להזמנה צריך ${order} כוסות!` : `${order} כוסות להזמנה, ${p.cups - order} למכירה`}</p>` : ''}
+        <div class="calc"><span>כוס עולה <b>${unit.toFixed(2)} ₪</b></span><span>${gain >= 0 ? 'רווח' : 'הפסד'} לכוס <b class="${gain >= 0 ? 'plus' : 'minus'}">${Math.abs(gain).toFixed(2)} ₪</b></span><span>משלמים עכשיו <b>${num(Math.round(p.cups * unit) + L.rent + E.adCost(s) + E.wages(s))} ₪</b></span></div>
+        <button class="main wide" data-act="open">פותחים את הדוכן!</button>`;
+    }, act => {
+      if (act === 'open') { happy(); return true; }
+      if (act === 'recipe' || act === 'back') { recipe = act === 'recipe'; pop(3); panel.scrollTop = 0; return; }
+      if (act.startsWith('ad-')) { const k = act.slice(3); p.ad = p.ad === k ? null : k; p.cups = s.want; E.fitPlan(s); keep(); pop(4); return; }
+      const m = act.match(/^(\w+)-(-?\d+)$/);
+      if (m[1] === 'place') p.place = +m[2]; else p[m[1]] += +m[2];
+      if (m[1] === 'cups') s.want = p.cups; else p.cups = s.want;
+      E.fitPlan(s); keep(); pop(p[m[1]] % 9);
+    });
+  }
+
+  function placeName(id) { const L = PLACES.find(x => x.id === id); return `${L.icon} ${L.name}`; }
+  function eventText() {
+    const e = s.event;
+    return {
+      lemons: `הלימונים עולים היום פי ${EVENT.lemon}.`, bus: `עוד ${EVENT.bus} אנשים היום: ${placeName(e.place || 'home')}`,
+      order: e.yes ? `${e.cups} כוסות תמורת ${e.pay} ₪` : 'ויתרתם על ההזמנה', critic: 'היא טועמת היום. מתכון מדויק יעלה את המוניטין!',
+      rival: `חצי מהאנשים הולכים אליו: ${placeName(e.place || 'home')}`, deal: e.yes ? 'המצרכים בחצי מחיר!' : 'ויתרתם על המבצע'
+    }[e.id];
+  }
+  // אירועים שצריך להחליט עליהם לפני התכנון
+  async function ask() {
+    const e = s.event, order = e.id === 'order', can = E.capacity(s);
+    const text = order ? `<p>מזמינים <b>${e.cups} כוסות</b> להיום, ומשלמים <b>${e.pay} ₪</b> (${(e.pay / e.cups).toFixed(0)} ₪ לכוס).</p><p>אתם יכולים להכין עד ${can} כוסות. אם לא תכינו מספיק, לא תקבלו תשלום והמוניטין ירד ב־${EVENT.fail}.</p>`
+      : `<p>הספק מציע: משלמים עכשיו <b>${e.price} ₪</b>, וכל המצרכים בחצי מחיר לשלושה ימים.</p><p>משתלם רק אם מכינים הרבה כוסות.</p>`;
+    pop(5);
+    E.answer(s, await dialog(`<div class="e-icon">${EVENTS[e.id].icon}</div><h2>${EVENTS[e.id].name}</h2>${text}`, [order ? 'מקבלים!' : 'קונים!', 'לא הפעם']) === 0);
+    keep(); showHud();
+  }
+
+  /* ---------- יום: מציגים את מה שהחוקים כבר חישבו ---------- */
+  function day(list) {
+    const r = s.report, p = s.plan, SEC = 45, every = Math.max(1, Math.ceil(list.length / 28)), walkers = [];
+    world.view('day'); world.weather(s.weather.sky);
+    const wrong = s.weather.sky !== s.forecast.sky || Math.abs(s.weather.temp - s.forecast.temp) > 3;
+    panel.innerHTML = `<div class="forecast"><span class="big-icon">${SKIES[s.weather.sky].icon}</span><div><b>${SKIES[s.weather.sky].name}, ${s.weather.temp}°</b><small>${wrong ? 'התחזית טעתה היום!' : 'בדיוק כמו בתחזית'}</small></div><button class="soft speed" aria-pressed="false">×2 מהר</button></div>
+      <div class="bar"><i></i></div><div class="live"><span>🥤 נמכרו<b id="d-sold">0</b></span><span>📦 נשארו<b id="d-left">${r.made - (r.given || 0)}</b></span><span>🪙 הכנסות<b id="d-in">0</b></span></div><p class="quote" aria-live="polite">נוגעים בלקוח כדי לשמוע מה הוא חושב</p>`;
+    const stock = r.made - (r.given || 0);
+    let speed = 1;
+    const fast = panel.querySelector('.speed'), bar = panel.querySelector('.bar i'), quote = panel.querySelector('.quote');
+    fast.onclick = () => { speed = speed === 1 ? 2 : 1; world.speed(speed); fast.classList.toggle('on', speed === 2); fast.setAttribute('aria-pressed', speed === 2); };
+    const base = r.before - r.cost - r.rent - (r.ad || 0) - (r.wage || 0) + (r.orderPay || 0);
+    showHud(base, r.repBefore);
+    return new Promise(done => {
+      let t = 0, last = performance.now(), next = 0, sold = 0;
+      const count = c => { if (c.result !== 'sold') return; sold++; panel.querySelector('#d-sold').textContent = sold; panel.querySelector('#d-left').textContent = stock - sold; world.level((stock - sold) / stock); panel.querySelector('#d-in').textContent = num(sold * p.price); showHud(base + sold * p.price, r.repBefore); };
+      (function frame(now) {
+        t += Math.min(0.25, (now - last) / 1000) * speed * (import.meta.env.DEV && window.TEST_SPEED || 1); last = now;
+        while (next < list.length && t >= next / list.length * SEC) {
+          const c = list[next];
+          if (next % every === 0) {
+            const w = world.walker(next * 7 + s.day), sayIt = SAY[c.say];
+            w.el.onclick = () => { quote.textContent = `"${sayIt}"`; w.bubble(sayIt, c.result === 'sold' ? 'ok' : 'bad'); };
+            walkers.push({ w, c, from: t, stop: c.result === 'sold' ? 3.5 : 1.3 });
+          } else count(c);
+          next++;
+        }
+        for (let i = walkers.length - 1; i >= 0; i--) {
+          const k = walkers[i], age = t - k.from, at = 2.6;
+          k.w.at(age < at ? age / at / 2 : age < at + k.stop ? 0.5 : 0.5 + (age - at - k.stop) / at / 2);
+          // בדוכן: מוזגים, משלמים, שותים ומגיבים. מי שלא קנה מגיב מיד
+          const buys = k.c.result === 'sold', do1 = (step, when, f) => { if (age > at + when && (k.step || 0) < step) { k.step = step; f(); } };
+          if (buys) { do1(1, 0, () => k.w.serve()); do1(2, 1.35, () => { k.w.pay(); coin(); count(k.c); }); do1(3, 1.6, () => k.w.drink(k.c.say !== 'perfect' ? 'bad' : k.c.sat > 85 ? 'love' : 'ok')); }
+          do1(4, buys ? 2.55 : 0.15, () => { if (!buys) { count(k.c); k.w.react('bad'); } k.w.bubble(SAY[k.c.say], buys ? 'ok' : 'bad'); });
+          if (age > at * 2 + k.stop) { k.w.remove(); walkers.splice(i, 1); }
+        }
+        bar.style.transform = `scaleX(${Math.min(1, t / (SEC + 9))})`;
+        if (next >= list.length && !walkers.length) { world.speed(1); return done(); }
+        requestAnimationFrame(frame);
+      })(last);
+    });
+  }
+
+  /* ---------- ערב ---------- */
+  async function evening() {
+    panel.classList.add('night');
+    if (s.report.profit > 0) world.cheer();
+    for (let first = true; await summary(first) === 'shop'; first = false) await shop();
+    panel.classList.remove('night');
+  }
+
+  function summary(first) {
+    const r = s.report, d = Math.round(r.repAfter) - Math.round(r.repBefore), missed = r.soldout + r.queue, last = E.isLastDay(s);
+    const sign = v => `<b class="${v < 0 ? 'minus' : 'plus'}" dir="ltr">${v < 0 ? '−' : '+'}${num(Math.abs(v))} ₪</b>`;
+    const parts = [['sold', r.sold, 'קנו'], ['pricey', r.pricey, 'יקר להם'], ['missed', missed, 'לא הספיקו']].filter(p => p[1]);
+    const n = E.stars(s.cash), goal = STARS[Math.min(n, STARS.length - 1)], ready = last ? 0 : Object.keys(UPGRADES).filter(k => E.nextPrice(s, k) <= s.cash).length;
+    panel.classList.toggle('still', !first);          // בחזרה מהחנות לא מריצים שוב את האנימציה
+    const done = screen(panel, () => `
+      <div class="n-top"><span>יום ${s.day} הסתיים</span><span>${SKIES[s.weather.sky].icon} ${s.weather.temp}°</span></div>
+      <div class="n-hero ${r.profit < 0 ? 'loss' : ''}"><small>${r.profit < 0 ? 'הפסדנו היום' : 'הרווחנו היום'}</small><strong><span data-count="${Math.abs(r.profit)}">${num(Math.abs(r.profit))}</span> ₪</strong></div>
+      <div class="n-money"><span>מכירות${sign(r.income)}</span><span>מצרכים${sign(-r.cost)}</span>${r.rent ? `<span>שכירות${sign(-r.rent)}</span>` : ''}${r.wage ? `<span>שכר${sign(-r.wage)}</span>` : ''}${r.ad ? `<span>פרסום${sign(-r.ad)}</span>` : ''}${r.orderPay ? `<span>הזמנה${sign(r.orderPay)}</span>` : ''}${r.refund ? `<span>שאריות${sign(r.refund)}</span>` : ''}</div>
+      ${r.visitors ? `<section><h3>${r.visitors} אנשים התעניינו</h3><div class="n-crowd">${parts.map(([c, v]) => `<i class="${c}" style="flex-grow:${v}"></i>`).join('')}</div>
+      <div class="n-keys">${parts.map(([c, v, t]) => `<span class="${c}"><b>${v}</b> ${t}</span>`).join('')}</div></section>` : ''}
+      <div class="n-two"><section><h3>💛 מוניטין ${Math.round(r.repAfter)} ${d ? `<b class="${d < 0 ? 'minus' : 'plus'}" dir="ltr">${d > 0 ? '▲' : '▼'} ${Math.abs(d)}</b>` : ''}</h3><div class="n-bar"><i style="--to:${r.repAfter / 100}"></i></div></section>
+      <section><h3>${'⭐'.repeat(n)}${n < STARS.length ? ` ${n ? 'הבא' : 'לכוכב'}: ${num(goal)} ₪` : ' כל הכוכבים!'}</h3><div class="n-bar gold"><i style="--to:${Math.min(1, s.cash / goal)}"></i></div></section></div>
+      ${r.gift ? `<p class="n-say"><span>👵</span>סבתא נתנה ${r.gift} ₪ כדי שתמשיכו. זה קורה רק פעם אחת!</p>` : ''}
+      ${r.orderFail ? `<p class="n-say"><span>🎂</span>ההזמנה לא הייתה מוכנה, והמוניטין ירד ב־${EVENT.fail}.</p>` : ''}
+      ${r.event === 'critic' && r.made ? `<p class="n-say"><span>🧐</span>${r.critic > 0 ? `המבקרת התלהבה! עוד ${r.critic} מוניטין.` : r.critic < 0 ? `המבקרת התאכזבה. המוניטין ירד ב־${-r.critic}.` : 'המבקרת אמרה: בסדר, לא יותר.'}</p>` : ''}
+      <p class="n-say"><span>💡</span>${r.hint === 'queue' ? queueHint(r) : hintText(r)}</p>
+      <div class="n-go">${last ? '' : `<button class="shop-go" data-act="shop">🛒 שדרוגים${ready ? `<em aria-label="${ready} שדרוגים שאפשר לקנות">${ready}</em>` : ''}</button>`}<button class="main" data-act="next">${last ? 'לסיום העונה' : 'ליום הבא'}</button></div>`,
+    act => { pop(3); return act; });
+    if (first) countUp();
+    return done;
+  }
+  function queueHint(r) { return `${r.queue} לקוחות לא הספיקו לקנות. ${['juicer', 'helper', 'stand'].some(k => E.nextPrice(s, k)) ? 'אפשר לשדרג, או להעלות את המחיר.' : 'הדוכן כבר בתפוקה מלאה, אז אפשר להעלות את המחיר!'}`; }
+
+  // הרווח נספר מאפס
+  function countUp() {
+    const e = panel.querySelector('[data-count]'), to = +e.dataset.count, t0 = performance.now();
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    (function f(now) { const t = Math.min(1, Math.max(0, now - t0) / 900); e.textContent = num(to * (1 - (1 - t) ** 3)); if (t < 1 && e.isConnected) requestAnimationFrame(f); else if (to) coin(); })(t0);
+  }
+
+  function shop() {
+    let bought = '';
+    return screen(panel, () => `
+      <div class="n-top"><span>שדרוגים לדוכן</span><span>🥤 עד ${E.fullCapacity(s)} כוסות ביום</span></div>
+      <div class="n-shop">${Object.entries(UPGRADES).map(([k, u]) => {
+        const lv = E.level(s, k), price = E.nextPrice(s, k), dots = u.price.length > 1 ? `<span class="n-dots" role="img" aria-label="רמה ${lv} מתוך ${u.price.length}">${u.price.map((_, i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join('')}</span>` : '';
+        return `<button data-act="${k}" ${!price || s.cash < price ? 'disabled' : ''} class="${price ? '' : 'own'} ${bought === k ? 'new' : ''}"><i class="n-icon">${u.icon}</i><b>${u.name}</b><small>${u.info}</small>${dots}<em>${price ? `${price} ₪` : '✓ יש'}</em></button>`;
+      }).join('')}</div>
+      <div class="n-go"><button class="main" data-act="back">חזרה לסיכום</button></div>`,
+    act => { if (act === 'back') { pop(2); return true; } bought = ''; if (E.buyUpgrade(s, act)) { bought = act; happy(); keep(); dress(); showHud(); world.cheer(); } });
+  }
+
+  async function finale() {
+    const n = E.stars(s.cash), best = load('best') || 0, record = s.cash > best;
+    if (record) save('best', s.cash);
+    happy();
+    await dialog(`<h2>העונה נגמרה!</h2><div class="stars" role="img" aria-label="${n} כוכבים מתוך 3">${[0, 1, 2].map(i => `<span class="${i < n ? '' : 'off'}">⭐</span>`).join('')}</div><p class="sum">${num(s.cash)} ₪</p><p>${record ? 'שיא חדש!' : `השיא: ${num(best)} ₪`}</p><p>${n < 3 ? `לכוכב הבא צריך ${num(STARS[n])} ₪.` : 'שלושה כוכבים! אתם מלכי הלימונדה.'}</p>`, ['עונה חדשה']);
+  }
+}
