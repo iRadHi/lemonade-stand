@@ -1,5 +1,5 @@
 // החוקים של המצב הרגיל. בלי DOM ובלי ציור. rnd מגיע מבחוץ, כדי שאפשר יהיה לבדוק
-import { DAYS, START, STARS, FORECAST_TRUTH, BASE_CAPACITY, GRANDMA, LIMITS, SKIES, PLACES, UPGRADES, ADS, EVENT, EVENTS, WAGE, STAND_PAYS } from './data.js';
+import { DAYS, START, STARS, FORECAST_TRUTH, BASE_CAPACITY, GRANDMA, PRICES, LIMITS, SKIES, PLACES, UPGRADES, ADS, EVENT, EVENTS, WAGE, STAND_PAYS } from './data.js';
 
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -45,7 +45,11 @@ export const idealIce = temp => clamp(Math.round((temp - 16) / 5), 0, 4);
 const isEvent = (s, id, place) => !!s.event && s.event.id === id && (!place || s.event.place === place.id);
 export const tasteOf = (s, place) => s.tastes?.[place.id] || place;     // בשמירות ישנות אין טעמים משלהן
 export const weatherAt = (place, w) => place.indoor || w;
-export const unitCost = (p, s) => ((p.lemon * (isEvent(s, 'lemons') ? EVENT.lemon : 1) + p.sugar) / 8 + 0.2 + p.ice * 0.1) * (s.cheap ? EVENT.dealCut : 1);
+// מחירי המצרכים היום
+export const prices = s => Object.fromEntries(Object.entries(PRICES).map(([k, v]) => [k, v * (k === 'lemon' && isEvent(s, 'lemons') ? EVENT.lemon : 1) * (s.cheap ? EVENT.dealCut : 1)]));
+export const unitCost = (p, s) => { const c = prices(s); return (p.lemon * c.lemon + p.sugar * c.sugar) / 8 + c.cup + p.ice * c.ice; };
+// מה התייקר ומה הוזל מאז אתמול: [{ id, from, to }]
+export const priceMoves = s => { const c = prices(s), was = s.was || PRICES; return Object.keys(PRICES).filter(k => Math.abs(c[k] - was[k]) > 0.001).map(id => ({ id, from: was[id], to: c[id] })); };
 export const adCost = s => (s.plan.ad && !s.ad ? ADS[s.plan.ad].price : 0);
 // ההמלצה למקום ולמזג אוויר. לפני ניסיון: מה שידוע על המקום, בערך. אחרי יום אחד: לפי מה שהלקוחות אמרו
 export function advice(s, place, w) {
@@ -79,8 +83,9 @@ export const wages = s => staff(s) * WAGE;
 export const fullCapacity = s => Object.keys(UPGRADES).reduce((n, id) => n + level(s, id) * (UPGRADES[id].cups || 0), BASE_CAPACITY);
 export const capacity = s => fullCapacity(s) - (level(s, 'helper') - staff(s)) * UPGRADES.helper.cups;
 export const placeOpen = (s, i) => (i === 0 || s.cash >= PLACES[i].rent + 20);
-// לכמה כוסות יש כסף, אחרי שכירות, פרסום ושכר
-export const affordable = s => Math.max(0, Math.floor((s.cash - PLACES[s.plan.place].rent - adCost(s) - wages(s)) / unitCost(s.plan, s)));
+// כמה כסף נשאר למצרכים אחרי שכירות, פרסום ושכר, ולכמה כוסות הוא מספיק
+export const forGoods = s => s.cash - PLACES[s.plan.place].rent - adCost(s) - wages(s);
+export const affordable = s => Math.max(0, Math.floor(forGoods(s) / unitCost(s.plan, s)));
 export const maxCups = s => Math.min(affordable(s), capacity(s));
 export const canHire = s => staff(s) < level(s, 'helper') && s.cash >= PLACES[s.plan.place].rent + adCost(s) + wages(s) + WAGE;
 
@@ -122,6 +127,7 @@ function complaint(d) {
 export function openDay(s, rnd = Math.random) {
   fitPlan(s);
   const p = s.plan, place = PLACES[p.place], w = weatherAt(place, s.weather), unit = unitCost(p, s), cap = capacity(s), love = tasteOf(s, place), ad = adCost(s), wage = wages(s);
+  s.was = prices(s);
   const before = s.cash, repBefore = s.rep, made = p.cups, cost = Math.round(made * unit);
   const diff = { lemon: p.lemon - love.lemon, sugar: p.sugar - love.sugar, ice: p.ice - idealIce(w.temp) };
   const taste = Math.max(0, 100 - (16 * Math.abs(diff.lemon) + 16 * Math.abs(diff.sugar) + 18 * Math.abs(diff.ice)) * (place.picky || 1));

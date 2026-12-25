@@ -1,7 +1,7 @@
 import '@fontsource-variable/rubik';
 import './style.css';
 import { createWorld } from './world/world.js';
-import { regular } from './ui/regular.js';
+import { regular, gearOf, iconsOf } from './ui/regular.js';
 import { kid } from './ui/kid.js';
 import { newKid } from './rules/kid.js';
 import { load, save } from './save.js';
@@ -25,7 +25,7 @@ showMute();
 function home() {
   app.classList.add('at-home');
   const s = load('regular'), best = load('best');
-  world.view('home'); world.weather('sun'); world.stand([]); visitors();
+  world.view('home'); world.weather('sun'); world.stand(s ? iconsOf(s) : []); world.gear(s ? gearOf(s) : {}); world.size(s ? +(s.up.stand || 0) : 0); visitors();
   panel.innerHTML = `<h1>דוכן הלימונדה</h1>
     <button class="mode big" data-mode="regular"><i>🍋</i><span>${s && s.day > 1 ? `ממשיכים, יום ${s.day}` : 'משחקים'}<small>${s && s.day > 1 ? `${num(s.cash)} ₪ בקופה` : 'מנהלים דוכן במשך 14 ימים'}</small></span></button>
     <button class="mode" data-mode="kid"><i>🧒</i><span>צעירים<small>סופרים ומכינים לימונדה</small></span></button>

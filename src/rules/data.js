@@ -7,6 +7,7 @@ export const BASE_CAPACITY = 40;
 export const GRANDMA = { below: 15, gift: 30 };
 export const WAGE = 30;            // שכר יומי לעובד
 export const STAND_PAYS = 0.4;     // כמה מוכנים לשלם יותר בכל רמה של דוכן
+export const PRICES = { lemon: 1, sugar: 1, ice: 0.1, cup: 0.2 };   // לימון, כפית סוכר, קוביית קרח וכוס ריקה
 export const LIMITS = { lemon: [1, 8], sugar: [1, 8], ice: [0, 4], price: [1, 12] };
 
 export const SKIES = {

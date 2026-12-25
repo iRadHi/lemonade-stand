@@ -146,3 +146,15 @@ test('קניית שדרוג אף פעם לא מורידה את מספר הכוס
     assert.ok(s.plan.cups >= before, `${id} ${place} ${cash}: ${before} -> ${s.plan.cups}`); assert.equal(s.plan.place, at);
   }
 });
+
+test('מחירי מצרכים: מדווחים על עלייה, על ירידה ועל חזרה למחיר הרגיל', () => {
+  const s = E.newSeason(seeded(1)); assert.deepEqual(E.priceMoves(s), []);
+  s.event = { id: 'lemons' }; assert.deepEqual(E.priceMoves(s), [{ id: 'lemon', from: 1, to: 2.5 }]);
+  E.openDay(s, seeded(1)); s.event = null; assert.deepEqual(E.priceMoves(s), [{ id: 'lemon', from: 2.5, to: 1 }]);
+  E.openDay(s, seeded(1)); s.cheap = 1; assert.equal(E.priceMoves(s).length, 4); assert.ok(E.priceMoves(s).every(m => m.to === m.from / 2));
+  E.openDay(s, seeded(1)); assert.ok(E.priceMoves(s).every(m => m.from === m.to / 2));
+});
+test('הכסף למצרכים הוא הקופה פחות שכירות, פרסום ושכר', () => {
+  const s = E.newSeason(seeded(1)); s.cash = 500; s.up.helper = 1; s.plan.staff = 1; s.plan.place = 2; s.plan.ad = 'radio';
+  assert.equal(E.forGoods(s), 500 - 70 - 100 - 30); assert.equal(E.affordable(s), Math.floor(300 / E.unitCost(s.plan, s)));
+});
