@@ -143,19 +143,23 @@ export function street() {
 /* ---------- עננים ופרפרים, לכל מקום פתוח ---------- */
 export function air() {
   const root = new T.Group();
-  const clouds = [[-9, 10.5, 1.2], [6, 13, 1.5], [-20, 15, 1.8], [22, 11, 1.4], [-1, 17.5, 1.1]].map(([x, y, k], i) => {
+  // החמישה האחרונים נמוכים, ונאספים רק כשמעונן או יורד גשם
+  const FAIR = 5; let cover = 0;
+  const clouds = [[-9, 10.5, 1.2], [6, 13, 1.5], [-20, 15, 1.8], [22, 11, 1.4], [-1, 17.5, 1.1], [-12, 7, 1.7], [-3, 8, 2], [7, 7.2, 1.8], [16, 8.5, 2], [-22, 8, 2]].map(([x, y, k], i) => {
     const q = rng(40 + i), e = new T.Mesh(fuse(Array.from({ length: 7 }, (_, j) => ({ g: ball(1 - Math.abs(j - 3) * 0.17, 14, 10), c: '#fff', p: [(j - 3) * 0.75, q() * 0.35, (q() - 0.5) * 0.8], s: [1, 0.72, 1] }))), puff);
-    e.position.set(x, y, -34); e.scale.setScalar(k); root.add(e); return e;
+    e.position.set(x, y, -34); e.scale.setScalar(k); e.userData.k = k; root.add(e); return e;
   });
   const wing = new T.Shape(); wing.moveTo(0, -0.03); wing.bezierCurveTo(0.03, 0.1, 0.13, 0.1, 0.1, 0.01); wing.bezierCurveTo(0.09, -0.06, 0.03, -0.09, 0, -0.03);
   const flies = [['#ff9f43', 0], ['#7ab8ff', 3]].map(([color, o]) => { const g = new T.Group(), m = new T.MeshStandardMaterial({ color, side: T.DoubleSide, roughness: 0.7 }), l = [1, -1].map(s => { const w = new T.Mesh(new T.ShapeGeometry(wing), m); w.scale.x = s; w.rotation.x = -Math.PI / 2; const h = new T.Group(); h.add(w); g.add(h); return h; }); root.add(g); return { g, l, o }; });
 
   return {
     root,
-    tick(dt) {
-      for (const [i, e] of clouds.entries()) { e.position.x += dt * (0.14 + i * 0.03); if (e.position.x > 30) e.position.x = -30; }
+    tick(dt, grey) {
+      cover += (grey - cover) * (1 - Math.exp(-2 * dt));
+      for (const [i, e] of clouds.entries()) { if (i >= FAIR) { e.visible = cover > 0.02; e.scale.setScalar(e.userData.k * cover); } e.position.x += dt * (0.14 + i * 0.03); if (e.position.x > 30) e.position.x = -30; }
       const t = clock.value;
       for (const { g, l, o } of flies) {
+        g.visible = cover < 0.5;
         const u = t * 0.35 + o, x = Math.sin(u) * 2.4 + Math.sin(u * 2.7) * 0.4, z = -1.7 + Math.cos(u * 1.3) * 0.5;
         g.rotation.y = Math.atan2(x - g.position.x, z - g.position.z); g.position.set(x, 1 + Math.sin(u * 3.1) * 0.25 + Math.sin(t * 9 + o) * 0.03, z);
         const f = Math.sin(t * 16 + o) * 0.95; l[0].rotation.z = f; l[1].rotation.z = -f;

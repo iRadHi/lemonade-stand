@@ -7,7 +7,7 @@ export const CASH = new T.Vector3(-0.28, TOP + 0.2, 0.08);
 const JUG = new T.Vector3(0.5, TOP, 0.02);
 export const SPOTS = [[0.94, 0.06], [0.82, 0.24], [0.1, 0.24]].map(([x, z]) => new T.Vector3(x, TOP, z));  // כוס לכל מקום בתור
 
-const lemonade = new T.MeshStandardMaterial({ color: '#ffd83d', roughness: 0.25, emissive: '#ffb300', emissiveIntensity: 0.18 });
+export const lemonade = new T.MeshStandardMaterial({ color: '#ffd83d', roughness: 0.25, emissive: '#ffb300', emissiveIntensity: 0.18 });
 const glass = new T.MeshStandardMaterial({ color: '#eafaff', roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.32, depthWrite: false, side: T.DoubleSide, envMapIntensity: 2.2 });
 const cupGlass = lathe([[0.001, 0], [0.042, 0], [0.055, 0.15], [0.058, 0.152], [0.05, 0.15], [0.038, 0.01]], 16);
 const cupFill = lathe([[0.001, 0], [0.037, 0], [0.049, 0.12], [0.001, 0.12]], 16); cupFill.translate(0, 0.008, 0);
@@ -109,10 +109,11 @@ export function stand() {
   const cups = SPOTS.map(p => { const c = cup(); c.position.copy(p); c.visible = false; root.add(c); return c; });
 
   /* צמחים בעציצים משני הצדדים */
-  for (const [x, z, s, t] of [[-1.42, -0.1, 31, '#ff6f7d'], [1.36, -0.55, 32, '#ffffff']]) {
-    root.add(mesh(fuse([{ g: rod(0.17, 0.125, 0.26, 14), c: '#d9694a', p: [x, 0.13, z] }, { g: rod(0.19, 0.18, 0.06, 14), c: '#e67d5c', p: [x, 0.25, z] }], { ao: 0.3 }), solid));
-    root.add(mesh(foliage([[x, 0.42, z, 0.2], [x - 0.13, 0.36, z + 0.05, 0.14], [x + 0.13, 0.37, z, 0.15]], { dark: '#2f6d34', light: '#9fd256', leaves: 170, size: 0.05, sway: 0.4, seed: s, tint: [t, 0.3] }), windy));
-  }
+  const pots = [[-1.42, -0.1, 31, '#ff6f7d'], [1.36, -0.55, 32, '#ffffff']].map(([x, z, s, t]) => {
+    const pot = new T.Group(); root.add(pot);
+    pot.add(mesh(fuse([{ g: rod(0.17, 0.125, 0.26, 14), c: '#d9694a', p: [x, 0.13, z] }, { g: rod(0.19, 0.18, 0.06, 14), c: '#e67d5c', p: [x, 0.25, z] }], { ao: 0.3 }), solid));
+    pot.add(mesh(foliage([[x, 0.42, z, 0.2], [x - 0.13, 0.36, z + 0.05, 0.14], [x + 0.13, 0.37, z, 0.15]], { dark: '#2f6d34', light: '#9fd256', leaves: 170, size: 0.05, sway: 0.4, seed: s, tint: [t, 0.3] }), windy)); return pot;
+  });
 
   /* הדוכן הגדול. דרגה 1: אגף צד, לימון ענק ושרשרת אורות. דרגה 2: סוכך טורקיז־זהב ושלט מואר */
   const bulbs = [0, 1].map(() => new T.MeshStandardMaterial({ color: '#fff3c4', emissive: '#ffb52e', emissiveIntensity: 0.9, roughness: 0.4 }));
@@ -155,7 +156,7 @@ export function stand() {
   let pouring = null, bump = 0;
   const grip = new T.Vector3(), lip = new T.Vector3();
   return {
-    root, cups,
+    root, cups, pots,
     icons(list) { icons = list; chalk.redraw(drawChalk); },
     level(v) { level = clamp(v); },
     busy: () => !!pouring,
@@ -163,7 +164,7 @@ export function stand() {
     pour(i, done) { const c = cups[i]; c.visible = true; c.position.copy(SPOTS[i]); c.userData.fill.scale.y = 0.02; pouring = { i, t: 0, done }; },
     ready(i) { cups[i].visible = true; cups[i].position.copy(SPOTS[i]); cups[i].userData.fill.scale.y = 1; },
     ring() { bump = 1; },
-    size(n) { if (n === size) return; grow = n > size ? 1 : 0; size = n; build(); },
+    size(n) { if (n === size) return; grow = n > size ? 1 : 0; size = n; pots[0].visible = !n; build(); },
     // איפה היד של המוכר צריכה להיות בזמן מזיגה
     grip: () => pouring && root.localToWorld(grip.set(-0.13, 0.16, 0).applyEuler(jug.rotation).add(jug.position)),
     tick(dt) {

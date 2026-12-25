@@ -24,8 +24,8 @@ export async function kid(world, panel, hud) {
   panel.addEventListener('click', e => { if (e.target.closest('[data-again]')) say(phrase); });
   const ready = () => { calm(); if (k.total < 2) hand(true); };
 
-  world.view('kid'); world.place('home'); world.size(0); world.weather('sun');
-  const dress = () => world.stand(DECOR.filter(d => k.owned.includes(d.id)).map(d => d.icon));
+  world.place('home'); world.size(0); world.weather('sun');
+  const dress = () => { world.view(k.owned.length ? 'party' : 'kid'); world.gear(Object.fromEntries(k.owned.map(id => [id, 1]))); world.stand(DECOR.filter(d => k.owned.includes(d.id)).map(d => d.icon)); };
 
   for (;;) {
     dress(); showHud(); keep();

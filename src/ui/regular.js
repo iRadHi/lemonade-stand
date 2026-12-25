@@ -23,7 +23,9 @@ const hintText = r => ({
 export async function regular(world, panel, hud) {
   const s = load('regular') || E.newSeason(), keep = () => save('regular', s);
   const showHud = (cash = s.cash, rep = s.rep) => { hud.innerHTML = `<span>🪙 <b>${num(cash)}</b> ₪</span><span>💛 <b>${Math.round(rep)}</b></span><span>📅 <b>${s.day}</b>/${DAYS}</span>`; };
-  const dress = () => { world.place(PLACES[s.plan.place].id); world.size(E.level(s, 'stand')); world.view(s.phase === 'morning' ? 'morning' : 'evening'); world.level(1); world.weather(s.phase === 'morning' ? s.forecast.sky : s.weather.sky); world.stand(Object.keys(s.up).map(k => UPGRADES[k].icon)); };
+  // בבוקר רואים רק את מי שעובד היום. בערב את כל מי שנשכר
+  const gear = () => world.gear({ ...Object.fromEntries(Object.keys(UPGRADES).map(k => [k, E.level(s, k)])), helper: s.phase === 'morning' ? E.staff(s) : E.level(s, 'helper') });
+  const dress = () => { gear(); world.place(PLACES[s.plan.place].id); world.size(E.level(s, 'stand')); world.view(s.phase === 'morning' ? 'morning' : 'evening'); world.level(1); world.weather(s.phase === 'morning' ? s.forecast.sky : s.weather.sky); world.stand(Object.keys(s.up).map(k => UPGRADES[k].icon)); };
 
   for (;;) {
     keep(); world.clear(); dress(); showHud();
@@ -73,13 +75,13 @@ export async function regular(world, panel, hud) {
     }, act => {
       if (act === 'open') { happy(); return true; }
       if (act === 'recipe' || act === 'back') { recipe = act === 'recipe'; pop(3); panel.scrollTop = 0; return; }
-      if (act === 'tip') { const { lemon, sugar, ice } = E.advice(s, PLACES[p.place], f); Object.assign(p, { lemon, sugar, ice }); E.refit(s); keep(); pop(6); return; }
-      if (act.startsWith('ad-')) { const k = act.slice(3); p.ad = p.ad === k ? null : k; E.refit(s); keep(); pop(4); return; }
+      if (act === 'tip') { const { lemon, sugar, ice } = E.advice(s, PLACES[p.place], f); Object.assign(p, { lemon, sugar, ice }); E.refit(s); gear(); keep(); pop(6); return; }
+      if (act.startsWith('ad-')) { const k = act.slice(3); p.ad = p.ad === k ? null : k; E.refit(s); gear(); keep(); pop(4); return; }
       const m = act.match(/^(\w+)-(-?\d+)$/);
       if (m[1] === 'place') { p.place = +m[2]; world.place(PLACES[p.place].id); } else p[m[1]] += +m[2];
       if (m[1] === 'cups') s.want = Math.min(p.cups, E.maxCups(s));
       if (m[1] === 'staff') s.crew = p.staff;
-      E.refit(s); keep(); pop(p[m[1]] % 9);
+      E.refit(s); keep(); gear(); pop(p[m[1]] % 9);
     });
   }
 

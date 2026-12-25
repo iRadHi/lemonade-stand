@@ -29,6 +29,13 @@ export const LOOKS = [
 ];
 const VENDOR = { skin: '#f2bf98', hair: 'cap', hc: '#6a3d22', top: '#fffaf0', low: 'pants', lc: '#4a78b8', shoe: '#e2574c', h: 0.98, hat: '#ffc928', apron: '#2f9e95', freckles: true };
 
+// העובדים, עם סינר כמו של המוכר
+const HELPERS = [
+  { skin: '#c98d62', hair: 'bun', hc: '#3a231a', top: '#fffaf0', low: 'pants', lc: '#5b5148', shoe: '#e2574c', h: 0.95, apron: '#e2574c' },
+  { skin: '#f0b98f', hair: 'short', hc: '#a8502a', top: '#ffe9b8', low: 'pants', lc: '#4b5f86', shoe: '#3a332e', h: 1.0, apron: '#5a86c9', glasses: '#3d3a3a' }
+];
+const CAST = { vendor: VENDOR, helper0: HELPERS[0], helper1: HELPERS[1] };
+
 const skinMat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.72 });
 // קו אור חם בקצוות, מפריד את הדמות מהרקע
 skinMat.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight += pow(1. - saturate(dot(normal, normalize(vViewPosition))), 3.) * vec3(1., .88, .66) * .3 * diffuseColor.rgb;\n#include <opaque_fragment>'); };
@@ -122,7 +129,7 @@ const JOINTS = ['hips', 'chest', 'head', 'armL', 'foreL', 'armR', 'foreR'];
 
 // person: מזיזים את root, והצעדים נגזרים מהמרחק. הפעולות: reach, hold, drink, mood, look, talk, jump, shake
 export function person(seed) {
-  const L = seed === 'vendor' ? VENDOR : LOOKS[seed % LOOKS.length];
+  const L = CAST[seed] || LOOKS[seed % LOOKS.length];
   if (!cache.has(L)) cache.set(L, build(L));
   const B = {}, bones = BONES.map(([n, up, x, y, z]) => { const b = B[n] = new T.Bone(), p = BONES[ID[up]]; b.position.set(x - (p ? p[2] : 0), y - (p ? p[3] : 0), z - (p ? p[4] : 0)); if (up) B[up].add(b); return b; });
   const body = new T.SkinnedMesh(cache.get(L), skinMat), root = new T.Group();

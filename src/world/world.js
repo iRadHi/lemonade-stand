@@ -1,6 +1,6 @@
 /*
  * העולם בתלת־ממד. המשחק מדבר איתו רק דרך הפונקציות שמוחזרות כאן:
- * view (מצלמה ושעה), place (איפה הדוכן עומד), size (כמה הוא גדול), weather, stand (סמלים על הלוח), level (כמה נשאר בקנקן), speed, walker ו-clear.
+ * view (מצלמה ושעה), gear (מה קנו), place (איפה הדוכן עומד), size (כמה הוא גדול), weather, stand (סמלים על הלוח), level (כמה נשאר בקנקן), speed, walker ו-clear.
  * walker מחזיר { el, at(x), serve(), pay(n), drink(mood), react(mood), bubble(html, tone), remove() }
  */
 import * as T from 'three';
@@ -10,6 +10,8 @@ import { street, air, skyDome, sky, panes, puff } from './street.js';
 import { park, beach, mall } from './places.js';
 import { stand as makeStand, cup, CASH, SPOTS } from './stand.js';
 import { person } from './people.js';
+import { gear as makeGear, JUICER, SPEAKER } from './gear.js';
+import { weather as makeWeather, umbrella } from './weather.js';
 
 // מה חייב להיכנס לתמונה: מרכז, חצי רוחב, חצי גובה, זווית מהצד וזווית מלמעלה
 const VIEWS = {
@@ -17,7 +19,8 @@ const VIEWS = {
   morning: { c: [-0.1, 1.2, 0], w: 1.7, h: 1.22, az: -0.34, el: 0.12, hour: 'morning' },
   day: { c: [0.3, 1.12, 0], w: 1.95, h: 1.4, az: -0.16, el: 0.17, hour: 'day' },
   evening: { c: [0, 1.25, 0], w: 1.8, h: 1.3, az: 0.24, el: 0.1, hour: 'evening' },
-  kid: { c: [0.52, 1.08, 0], w: 1.12, h: 1.0, az: -0.12, el: 0.12, hour: 'day' }
+  kid: { c: [0.52, 1.08, 0], w: 1.12, h: 1.0, az: -0.12, el: 0.12, hour: 'day' },
+  party: { c: [0.12, 1.42, 0], w: 1.62, h: 1.62, az: -0.14, el: 0.1, hour: 'day' }        // מוד צעירים אחרי הקישוט הראשון
 };
 const HOURS = {
   morning: { sun: [-7, 5, 7.5], color: '#ffe0b0', power: 3.1, top: '#5fb4ea', low: '#ffe9cf', fill: 0.62, glow: '#ffcf8a', lamp: 0 },
@@ -27,7 +30,7 @@ const HOURS = {
 // בקניון אין שעה ואין מזג אוויר
 const INDOOR = { sun: [-3, 9, 6.5], color: '#fff3e0', power: 2.3, top: '#ffffff', low: '#f4e6d2', fill: 0.68, glow: '#000000', lamp: 0.35 };
 const BUILD = { home: street, park, beach, mall };
-// ימים מעוננים, חמים וגשומים: בינתיים רק אור וצבע. הגשם עצמו יגיע עם שאר מזג האוויר
+// האור של ימים מעוננים, חמים וגשומים
 const SKY = { sun: { power: 1, tint: null, k: 0 }, heat: { power: 1.12, tint: '#ffd08a', k: 0.38 }, cloud: { power: 0.5, tint: '#c3d0d8', k: 0.62 }, rain: { power: 0.28, tint: '#8fa0ad', k: 0.8 } };
 
 const PLACES = [{ x: 1.16, z: 0.06, yaw: -0.98 }, { x: 0.86, z: 0.98, yaw: -2.35 }, { x: -0.3, z: 1.0, yaw: -2.9 }];
@@ -52,6 +55,7 @@ export function createWorld(root) {
 
   const sets = { home: street() }, open = air(), shop = makeStand(), seller = person('vendor');
   shop.root.position.x = STAND_X; scene.add(sets.home.root, open.root, shop.root);
+  const gear = makeGear(), air2 = makeWeather(), crew = []; shop.root.add(gear.root); scene.add(air2.root);
   let here = 'home', want = 'home', town = sets.home;
   seller.root.position.set(0.14, 0.13, -0.6); seller.ground = 0.13; scene.add(seller.root);
 
@@ -86,7 +90,9 @@ export function createWorld(root) {
   const coinGeo = new T.CylinderGeometry(0.048, 0.048, 0.013, 18); coinGeo.rotateX(Math.PI / 2);
   const coins = pool(coinGeo, new T.MeshStandardMaterial({ color: '#ffc62e', metalness: 0.75, roughness: 0.24, emissive: '#a86400', emissiveIntensity: 0.35 }), 24, false);
   const hearts = flat(heart, '#ff5b78'), stars = flat(star, '#ffcf33'), drops = flat(new T.Shape().moveTo(0, 0.05).quadraticCurveTo(0.045, -0.02, 0, -0.035).quadraticCurveTo(-0.045, -0.02, 0, 0.05), '#6fc0f0');
-  const pools = [coins, hearts, stars, drops];
+  const note = new T.Shape(); note.absellipse(-0.012, -0.045, 0.026, 0.019, 0, Math.PI * 2, false, 0.4); const stem = new T.Shape().moveTo(0.006, -0.045).lineTo(0.016, -0.045).lineTo(0.016, 0.045).quadraticCurveTo(0.04, 0.035, 0.044, 0.005).quadraticCurveTo(0.03, 0.022, 0.006, 0.022);
+  const notes = flat([note, stem], '#ff5b78');
+  const pools = [coins, hearts, stars, drops, notes];
   function pool(geo, mat, max, face) {
     const m = new T.InstancedMesh(geo, mat, max), list = [], d = new T.Object3D(); m.frustumCulled = false; m.count = 0; m.castShadow = !face; scene.add(m);
     return {
@@ -114,14 +120,29 @@ export function createWorld(root) {
   const flying = [];                                    // כוסות בדרך מהדלפק ליד
   let speed = 1;
 
+  /* ---------- עובדים: סוחטים, מסדרים לימונים ומציצים בלקוחות ---------- */
+  const HANDS = [new T.Vector3(STAND_X + JUICER.x, JUICER.y + 0.05, JUICER.z), new T.Vector3(STAND_X - 0.76, 1.12, -0.05)];
+  function hire(n) {
+    while (crew.length > n) { const h = crew.pop(); scene.remove(h.m.root); h.m.dispose(); }
+    while (crew.length < n) { const i = crew.length, m = person('helper' + i); m.root.position.set(STAND_X - 0.1 - i * 0.53, 0.13, -0.6); m.ground = 0.13; m.root.children[0].castShadow = false; scene.add(m.root); crew.push({ m, i, t: i * 1.7, to: new T.Vector3() }); }
+  }
+  function work(h, dt) {
+    h.t += dt; const busy = h.t % 5 < 3.4, a = [...active][h.i % Math.max(1, active.size)];
+    h.m.reach = busy ? h.to.copy(HANDS[h.i]).add(v.set(Math.sin(h.t * 6) * 0.04 - 0.05, Math.abs(Math.sin(h.t * 6)) * 0.05, 0)) : null;
+    h.m.look = busy ? HANDS[h.i] : a ? (h.see ||= new T.Vector3()).copy(a.m.root.position).setY(1.1) : cam.position; h.m.tick(dt);
+  }
+  let beat = 0, sweat = 0;
+
   /* ---------- לקוח ---------- */
-  const active = new Set();
+  const active = new Set(), umbrellaMat = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.7 });
   function walker(seed, first) {
     const m = person(seed), taken = [...active].map(w => w.slot), free = [0, 1, 2].find(i => !taken.includes(i)), slot = first ? 0 : free ?? seed % 3, S = PLACES[slot], R = rng(seed * 31 + 5);
     const crowd = free === undefined && !first ? 0.35 : 0, from = new T.Vector3(3.9, 0, 1.35 + R() * 0.5), stop = new T.Vector3(S.x + crowd, 0, S.z + crowd), to = new T.Vector3(-3.9, 0, 1.75 + R() * 0.45);
     const c1 = new T.Vector3(stop.x + 0.9, 0, Math.max(1.1, S.z + 0.2)), c2 = new T.Vector3(stop.x + 0.15, 0, 2.05);
     const e = el('w-man', '<span class="w-bubble" hidden></span>', 'button'), b = e.firstChild; e.type = 'button'; e.setAttribute('aria-label', 'לקוח'); people.append(e);
     scene.add(m.root);
+    const wet = weather === 'rain' && !town.indoor && new T.Mesh(umbrella(seed), umbrellaMat), grip2 = new T.Vector3();
+    if (wet) { wet.castShadow = true; wet.position.set(0.2, 0.78, 0.13); wet.rotation.set(-0.06, 0, 0.12); m.root.add(wet); m.grab = grip2; }
     let yaw = null, goal = 0, stopped = false, half = 0, tall = 0;
     const curve = (a, c, z, u, out) => out.set(0, 0, 0).addScaledVector(a, (1 - u) ** 2).addScaledVector(c, 2 * u * (1 - u)).addScaledVector(z, u * u);
     const eye = new T.Vector3(), spot = new T.Vector3().copy(SPOTS[slot]).add(shop.root.position), hand = new T.Vector3();
@@ -162,10 +183,11 @@ export function createWorld(root) {
         let g = goal;
         if (turn && stopped) { g = Math.atan2(turn.x - m.root.position.x, turn.z - m.root.position.z); g = S.yaw + Math.atan2(Math.sin(g - S.yaw), Math.cos(g - S.yaw)) * 0.82; m.look = turn; }
         yaw += Math.atan2(Math.sin(g - yaw), Math.cos(g - yaw)) * (1 - Math.exp(-8 * dt)); m.root.rotation.y = yaw;
+        if (wet) m.root.localToWorld(grip2.set(0.2, 0.8, 0.13));
         m.tick(dt);
       },
       label(W, H, placed) {
-        eye2.copy(m.root.position).y += 1.62 * m.h; eye2.project(cam); const x = (eye2.x + 1) / 2 * W, y = (1 - eye2.y) / 2 * H;
+        eye2.copy(m.root.position).y += (wet ? 1.88 : 1.62) * m.h; eye2.project(cam); const x = (eye2.x + 1) / 2 * W, y = (1 - eye2.y) / 2 * H;
         let up = 0;
         if (half) {                                       // בועה שעולה על אחרת מטפסת מעליה
           const mid = clamp(x, half + 8, W - half - 8), hit = () => placed.find(o => Math.abs(o.x - mid) < o.half + half + 4 && Math.abs(o.y - (y - up)) < tall + 4);
@@ -176,7 +198,7 @@ export function createWorld(root) {
         if (half) b.style.left = `${clamp(x, half + 8, W - half - 8) - x}px`;
         e.style.visibility = x < -40 || x > W + 40 ? 'hidden' : '';
       },
-      remove() { active.delete(w); scene.remove(m.root); m.dispose(); e.remove(); shop.cups[slot].visible = false; for (let i = jobs.length - 1; i >= 0; i--) if (jobs[i].who === w) jobs.splice(i, 1); }
+      remove() { active.delete(w); scene.remove(m.root); if (wet) wet.geometry.dispose(); m.dispose(); e.remove(); shop.cups[slot].visible = false; for (let i = jobs.length - 1; i >= 0; i--) if (jobs[i].who === w) jobs.splice(i, 1); }
     };
     let turn = null; const eye2 = new T.Vector3();
     const head = () => v2.copy(m.root.position).add(v.set(0, 1.55 * m.h, 0)).clone();
@@ -228,10 +250,12 @@ export function createWorld(root) {
       const f = flying[i]; f.t += dt / 0.3; f.m.hand(v); v.y -= 0.06; f.c.position.lerpVectors(f.from, v, smooth(0, 1, f.t)); f.c.position.y += Math.sin(clamp(f.t) * Math.PI) * 0.1;
       if (f.t >= 1) { scene.remove(f.c); flying.splice(i, 1); f.end(); }
     }
-    town.tick(dt); if (!town.indoor) open.tick(dt); shop.tick(dt); seller.reach = shop.grip() || null;
+    town.tick(dt); if (!town.indoor) open.tick(dt, weather === 'rain' ? 1 : weather === 'cloud' ? 0.8 : 0); air2.tick(dt, town.indoor ? null : weather); shop.tick(dt); gear.tick(); seller.reach = shop.grip() || null;
     if (!shop.busy()) { const a = [...active].find(w => Math.abs(w.m.root.position.x - PLACES[w.slot].x) < 1.4); seller.look = a ? v2.copy(a.m.root.position).setY(1.15 * a.m.h) : cam.position; }
     if (!shop.busy() && !active.size && (idle -= dt) < 0) { idle = 5 + Math.random() * 4; seller.talk = 1.4; }
-    seller.tick(dt); for (const w of active) w.tick(dt);
+    seller.tick(dt); for (const h of crew) work(h, dt); for (const w of active) w.tick(dt);
+    if (gear.has('music') && (beat -= dt) < 0) { beat = 0.75; notes.add({ from: v.copy(SPEAKER).add(shop.root.position).clone(), vel: v2.set((Math.random() - 0.3) * 0.25, 0.42, 0.1).clone(), life: 2, spin: Math.random() * 6, size: 1.7 }); }
+    if (weather === 'heat' && !town.indoor && active.size && (sweat -= dt) < 0) { sweat = 0.9; const w = [...active][Math.random() * active.size | 0]; burst(drops, v2.copy(w.m.root.position).setY(1.42 * w.m.h).clone(), 2, 0.4, 0.8, 0.9); }
     for (const p of pools) p.tick(dt);
   }
   // tune לפני הציור: שינוי רזולוציה מוחק את התמונה
@@ -249,9 +273,13 @@ export function createWorld(root) {
       if (id === want) return; want = id;
       canvasBox.style.opacity = 0; setTimeout(() => { swap(); canvasBox.style.opacity = 1; }, 200);
     },
+    gear(map) {
+      for (const at of gear.set(map)) burst(stars, new T.Vector3(...at).add(shop.root.position), 8, 0.8, 1.5);
+      hire(map.helper || 0); shop.pots[1].visible = !map.cooler && !map.umbrella;
+    },
     size(n) { big = n; shop.size(n); },
     weather(name) { weather = name; root.dataset.sky = name; },
-    cheer() { seller.jump(3); const at = v2.set(STAND_X, 1.7, 0.6).clone(); burst(stars, at, 10, 1, 1.6); burst(coins, at, 8, 1.5, 1.2, 2.2); },
+    cheer() { seller.jump(3); for (const h of crew) h.m.jump(2); const at = v2.set(STAND_X, 1.7, 0.6).clone(); burst(stars, at, 10, 1, 1.6); burst(coins, at, 8, 1.5, 1.2, 2.2); },
     stand: shop.icons, level: shop.level, speed(n) { speed = n; }, walker,
     clear() { for (const w of [...active]) w.remove(); }
   };
