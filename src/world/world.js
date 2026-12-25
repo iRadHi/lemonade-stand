@@ -5,6 +5,7 @@
  */
 import * as T from 'three';
 import { el } from '../ui/dom.js';
+import { ambience, clink, mood as moodSound, pour, sip } from '../audio.js';
 import { clock, clamp, mix, smooth, rng } from './kit.js';
 import { street, air, skyDome, sky, panes, puff } from './street.js';
 import { park, beach, mall } from './places.js';
@@ -165,7 +166,7 @@ export function createWorld(root) {
             const f = shop.cups[slot]; f.visible = false; const c = cup(); scene.add(c);
             flying.push({ c, from: spot.clone(), t: 0, m, end() { m.hold = true; m.reach = null; done(); } });
           };
-          if (active.has(w) && !shop.busy()) { seller.look = spot; shop.pour(slot, hold); } else { shop.ready(slot); after(0.35, hold, w); }
+          if (active.has(w) && !shop.busy()) { seller.look = spot; shop.pour(slot, hold); after(0.28, pour, w); } else { shop.ready(slot); after(0.35, hold, w); }
           after(0.45, () => { m.reach = spot.clone().add(v.set(0.12, 0.1, 0.03)); }, w);
         });
       },
@@ -174,7 +175,7 @@ export function createWorld(root) {
         for (let i = 0; i < n; i++) coins.add({ from: hand.clone(), to: box, high: 0.5, life: 0.5, wait: i * 0.11, spin: i, size: 1.15, done() { shop.ring(); burst(stars, box, 2, 0.5, 0.8); } });
       },
       drink(mood = 'ok') {
-        m.drink = true; turn = cam.position;
+        m.drink = true; turn = cam.position; sip();
         after(0.95, () => { m.drink = false; feel(mood); }, w);
       },
       react(mood) { turn = cam.position; feel(mood); },
@@ -203,6 +204,7 @@ export function createWorld(root) {
     let turn = null; const eye2 = new T.Vector3();
     const head = () => v2.copy(m.root.position).add(v.set(0, 1.55 * m.h, 0)).clone();
     function feel(mood) {
+      moodSound(mood);
       if (mood === 'love') { m.jump(3); burst(hearts, head(), 6); burst(stars, head(), 5); seller.jump(1); }
       else if (mood === 'ok') { m.jump(1); burst(hearts, head(), 2, 0.5, 1); }
       else { m.mood = 'bad'; m.shake(); burst(drops, head(), 3, 0.35, 0.9, 0.9); }
@@ -248,7 +250,7 @@ export function createWorld(root) {
     for (let i = jobs.length - 1; i >= 0; i--) if ((jobs[i].t -= dt) <= 0) jobs.splice(i, 1)[0].f();
     for (let i = flying.length - 1; i >= 0; i--) {
       const f = flying[i]; f.t += dt / 0.3; f.m.hand(v); v.y -= 0.06; f.c.position.lerpVectors(f.from, v, smooth(0, 1, f.t)); f.c.position.y += Math.sin(clamp(f.t) * Math.PI) * 0.1;
-      if (f.t >= 1) { scene.remove(f.c); flying.splice(i, 1); f.end(); }
+      if (f.t >= 1) { scene.remove(f.c); flying.splice(i, 1); f.end(); clink(); }
     }
     town.tick(dt); if (!town.indoor) open.tick(dt, weather === 'rain' ? 1 : weather === 'cloud' ? 0.8 : 0); air2.tick(dt, town.indoor ? null : weather); shop.tick(dt); gear.tick(); seller.reach = shop.grip() || null;
     if (!shop.busy()) { const a = [...active].find(w => Math.abs(w.m.root.position.x - PLACES[w.slot].x) < 1.4); seller.look = a ? v2.copy(a.m.root.position).setY(1.15 * a.m.h) : cam.position; }
@@ -268,17 +270,17 @@ export function createWorld(root) {
   if (import.meta.env.DEV) window.WORLD = { gl, scene, cam, now, VIEWS, step, aim, light, draw, active, get ratio() { return ratio; } };
 
   return {
-    view(name) { view = VIEWS[name]; hour = view.hour; pad = name === 'home' ? 0 : 58; size(); },
+    view(name) { view = VIEWS[name]; hour = view.hour; ambience({ night: hour === 'evening', kid: name === 'kid' || name === 'party' }); pad = name === 'home' ? 0 : 58; size(); },
     place(id) {
-      if (id === want) return; want = id;
+      if (id === want) return; want = id; ambience({ place: id });
       canvasBox.style.opacity = 0; setTimeout(() => { swap(); canvasBox.style.opacity = 1; }, 200);
     },
     gear(map) {
       for (const at of gear.set(map)) burst(stars, new T.Vector3(...at).add(shop.root.position), 8, 0.8, 1.5);
-      hire(map.helper || 0); shop.pots[1].visible = !map.cooler && !map.umbrella;
+      ambience({ radio: !!map.music }); hire(map.helper || 0); shop.pots[1].visible = !map.cooler && !map.umbrella;
     },
     size(n) { big = n; shop.size(n); },
-    weather(name) { weather = name; root.dataset.sky = name; },
+    weather(name) { weather = name; ambience({ sky: name }); root.dataset.sky = name; },
     cheer() { seller.jump(3); for (const h of crew) h.m.jump(2); const at = v2.set(STAND_X, 1.7, 0.6).clone(); burst(stars, at, 10, 1, 1.6); burst(coins, at, 8, 1.5, 1.2, 2.2); },
     stand: shop.icons, level: shop.level, speed(n) { speed = n; }, walker,
     clear() { for (const w of [...active]) w.remove(); }
