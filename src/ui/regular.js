@@ -43,8 +43,17 @@ export async function regular(world, panel, hud) {
       const [a, b] = key === 'cups' ? [0, E.maxCups(s)] : LIMITS[key];
       return `<div class="step"><span class="s-label">${icon} ${title}</span><div class="s-row"><button data-act="${key}-${by}" aria-label="עוד ${label}" ${p[key] >= b ? 'disabled' : ''}>+</button><output>${p[key]}${unit || ''}</output><button data-act="${key}--${by}" aria-label="פחות ${label}" ${p[key] <= a ? 'disabled' : ''}>−</button></div></div>`;
     };
+    // למה אי אפשר להכין יותר
+    const limit = () => {
+      const max = E.maxCups(s), cap = E.capacity(s), own = E.level(s, 'helper'), off = own - E.staff(s), home = (s.crew ?? own) - E.staff(s);
+      if (home > 0) return `💰 יש כסף ל־${max} כוסות, אז ${home === 1 ? 'עובד אחד נח היום, בלי שכר' : `${home} עובדים נחים היום, בלי שכר`}.`;
+      if (max < cap) return `💰 יש כסף רק ל־${max} כוסות. הדוכן יכול להכין ${cap}.`;
+      if (p.cups < cap) return '';
+      if (off) return `🧑‍🍳 זה המקסימום בלי ${off === 1 ? 'העובד שבחופש' : 'העובדים שבחופש'}.`;
+      return ['juicer', 'helper', 'stand'].some(k => E.nextPrice(s, k)) ? '🥤 זה המקסימום. מסחטה, עובד או דוכן גדול יוסיפו.' : '';
+    };
     return screen(panel, () => {
-      const unit = E.unitCost(p, s), gain = p.price - unit, L = PLACES[p.place], own = E.level(s, 'helper'), order = E.ordered(s), w = E.weatherAt(L, f), tip = E.advice(s, L, f), exact = p.lemon === tip.lemon && p.sugar === tip.sugar && p.ice === tip.ice;
+      const unit = E.unitCost(p, s), gain = p.price - unit, L = PLACES[p.place], own = E.level(s, 'helper'), order = E.ordered(s), w = E.weatherAt(L, f), tip = E.advice(s, L, f), why = recipe && limit(), exact = p.lemon === tip.lemon && p.sugar === tip.sugar && p.ice === tip.ice;
       if (!recipe) return `
         <div class="forecast"><span class="big-icon">${SKIES[f.sky].icon}</span><div><b>${SKIES[f.sky].name}, ${f.temp}°</b><small>${s.day === 1 ? 'היום הראשון: התחזית בטוחה' : `התחזית נכונה ב־${FORECAST_TRUTH * 100}% מהימים`}</small></div></div>
         <div class="places">${PLACES.map((L, i) => { const open = E.placeOpen(s, i); return `<button data-act="place-${i}" class="${i === p.place ? 'on' : ''}" aria-pressed="${i === p.place}" ${open ? '' : 'disabled'}>${L.icon} ${L.name}<small>${open ? (L.rent ? `שכירות ${L.rent} ₪` : 'חינם') : `🔒 צריך ${L.rent + 20} ₪`}</small></button>`; }).join('')}</div>
@@ -56,19 +65,21 @@ export async function regular(world, panel, hud) {
         <div class="m-tip ${tip.sure ? 'sure' : ''}"><span><b>${tip.sure ? 'מה שאוהבים כאן' : 'מה ששמענו על המקום'}</b><small>${tip.sure ? `הטעם קבוע לכל העונה. הקרח לפי ${w.temp}°` : 'בערך. אחרי יום אחד כאן נדע בדיוק'}</small></span><button class="soft" data-act="tip" ${exact ? 'disabled' : ''}>${exact ? '✓ מוכן' : `🍋${tip.lemon} 🥄${tip.sugar} 🧊${tip.ice}`}</button></div>
         <div class="steps three">${step('lemon', '🍋', 'לימון')}${step('sugar', '🥄', 'סוכר')}${step('ice', '🧊', 'קרח')}</div>
         <div class="steps two">${step('cups', '🥤', `כוסות <small>עד ${E.maxCups(s)}</small>`, '', 5)}${step('price', '🏷️', 'מחיר', ' ₪')}</div>
-        ${own ? `<div class="m-staff"><span>🧑‍🍳 עובדים היום <small>${WAGE} ₪ ליום לכל אחד</small></span><button data-act="staff--1" aria-label="פחות עובדים" ${E.staff(s) ? '' : 'disabled'}>−</button><output>${E.staff(s)}</output><button data-act="staff-1" aria-label="עוד עובדים" ${E.staff(s) < own ? '' : 'disabled'}>+</button></div>` : ''}
+        ${why ? `<p class="m-limit">${why}</p>` : ''}
+        ${own ? `<div class="m-staff"><span>🧑‍🍳 עובדים היום <small>${WAGE} ₪ ליום לכל אחד</small></span><button data-act="staff--1" aria-label="פחות עובדים" ${E.staff(s) ? '' : 'disabled'}>−</button><output>${E.staff(s)}</output><button data-act="staff-1" aria-label="עוד עובדים" ${E.canHire(s) ? '' : 'disabled'}>+</button></div>` : ''}
         ${order ? `<p class="m-order ${p.cups < order ? 'bad' : ''}">🎂 ${p.cups < order ? `להזמנה צריך ${order} כוסות!` : `${order} כוסות להזמנה, ${p.cups - order} למכירה`}</p>` : ''}
         <div class="calc"><span>כוס עולה <b>${unit.toFixed(2)} ₪</b></span><span>${gain >= 0 ? 'רווח' : 'הפסד'} לכוס <b class="${gain >= 0 ? 'plus' : 'minus'}">${Math.abs(gain).toFixed(2)} ₪</b></span><span>משלמים עכשיו <b>${num(Math.round(p.cups * unit) + L.rent + E.adCost(s) + E.wages(s))} ₪</b></span></div>
         <button class="main wide" data-act="open">פותחים את הדוכן!</button>`;
     }, act => {
       if (act === 'open') { happy(); return true; }
       if (act === 'recipe' || act === 'back') { recipe = act === 'recipe'; pop(3); panel.scrollTop = 0; return; }
-      if (act === 'tip') { const { lemon, sugar, ice } = E.advice(s, PLACES[p.place], f); Object.assign(p, { lemon, sugar, ice }); p.cups = s.want; E.fitPlan(s); keep(); pop(6); return; }
-      if (act.startsWith('ad-')) { const k = act.slice(3); p.ad = p.ad === k ? null : k; p.cups = s.want; E.fitPlan(s); keep(); pop(4); return; }
+      if (act === 'tip') { const { lemon, sugar, ice } = E.advice(s, PLACES[p.place], f); Object.assign(p, { lemon, sugar, ice }); E.refit(s); keep(); pop(6); return; }
+      if (act.startsWith('ad-')) { const k = act.slice(3); p.ad = p.ad === k ? null : k; E.refit(s); keep(); pop(4); return; }
       const m = act.match(/^(\w+)-(-?\d+)$/);
       if (m[1] === 'place') { p.place = +m[2]; world.place(PLACES[p.place].id); } else p[m[1]] += +m[2];
-      if (m[1] === 'cups') s.want = p.cups; else p.cups = s.want;
-      E.fitPlan(s); keep(); pop(p[m[1]] % 9);
+      if (m[1] === 'cups') s.want = Math.min(p.cups, E.maxCups(s));
+      if (m[1] === 'staff') s.crew = p.staff;
+      E.refit(s); keep(); pop(p[m[1]] % 9);
     });
   }
 
@@ -177,8 +188,11 @@ export async function regular(world, panel, hud) {
 
   function shop() {
     let bought = '';
+    // כמה כוסות הכסף שנשאר יאפשר מחר, באותו מקום
+    const short = () => { const t = { ...s, event: null, crew: undefined, plan: { ...s.plan, ad: null } }; E.refit(t); const n = E.maxCups(t); return n < E.fullCapacity(s) ? `<p class="m-limit">💰 הכסף שנשאר מספיק למחר לכ־${n} כוסות (${PLACES[t.plan.place].name}).</p>` : ''; };
     return screen(panel, () => `
       <div class="n-top"><span>שדרוגים לדוכן</span><span>🥤 עד ${E.fullCapacity(s)} כוסות ביום</span></div>
+      ${short()}
       <div class="n-shop">${Object.entries(UPGRADES).map(([k, u]) => {
         const lv = E.level(s, k), price = E.nextPrice(s, k), dots = u.price.length > 1 ? `<span class="n-dots" role="img" aria-label="רמה ${lv} מתוך ${u.price.length}">${u.price.map((_, i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join('')}</span>` : '';
         return `<button data-act="${k}" ${!price || s.cash < price ? 'disabled' : ''} class="${price ? '' : 'own'} ${bought === k ? 'new' : ''}"><i class="n-icon">${u.icon}</i><b>${u.name}</b><small>${u.info}</small>${dots}<em>${price ? `${price} ₪` : '✓ יש'}</em></button>`;

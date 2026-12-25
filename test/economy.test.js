@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as E from '../src/rules/economy.js';
-import { DAYS, PLACES } from '../src/rules/data.js';
+import { DAYS, PLACES, UPGRADES } from '../src/rules/data.js';
 import { seeded } from './rnd.js';
 import { stats, season } from './sim.js';
 
@@ -117,4 +117,32 @@ test('איזון: מי שלומד מרוויח יותר ממי שלא משנה �
   assert.ok(same.stars[0] > 90 && same.stars[1] < 10);
   assert.ok(learner.stars[1] > 50 && learner.stars[1] > same.stars[1] + 40);
   assert.ok(best.stars[2] > 85);
+});
+
+test('שדרוג: מי שהכין את המקסימום ממשיך להכין את המקסימום החדש', () => {
+  for (const id of ['juicer', 'helper', 'stand']) {
+    const s = E.newSeason(seeded(1)); s.cash = 5000; s.want = 40; E.buyUpgrade(s, id); E.nextDay(s, seeded(1));
+    assert.equal(s.plan.cups, 40 + UPGRADES[id].cups, id);
+  }
+  const s = E.newSeason(seeded(1)); s.cash = 5000; s.want = 25; E.buyUpgrade(s, 'juicer'); E.nextDay(s, seeded(1)); assert.equal(s.plan.cups, 25);
+});
+
+test('עובדים וכוסות חוזרים אחרי מעבר למקום יקר ובחזרה', () => {
+  const s = E.newSeason(seeded(1)); s.up.helper = 2; s.cash = 190; s.want = 60; E.refit(s); assert.equal(E.staff(s), 2);
+  s.plan.place = 3; E.refit(s); assert.equal(E.staff(s), 0);
+  s.plan.place = 0; E.refit(s); assert.equal(E.staff(s), 2); assert.equal(s.plan.cups, 60);
+  s.crew = 0; E.refit(s); assert.equal(E.staff(s), 0); E.nextDay(s, seeded(1)); assert.equal(E.staff(s), 2);
+});
+
+test('מבצע הספק מגדיל את הכמות שאפשר לקנות', () => {
+  const s = E.newSeason(seeded(1)); s.up.juicer = 3; s.cash = 130; s.want = 130; s.event = { id: 'deal', price: 20 }; E.refit(s);
+  const before = s.plan.cups; E.answer(s, true); assert.ok(s.plan.cups > before);
+});
+
+test('קניית שדרוג אף פעם לא מורידה את מספר הכוסות באותו מצב כסף', () => {
+  for (const id of ['juicer', 'helper', 'stand']) for (const place of [0, 1, 2, 3]) for (let cash = 20; cash < 900; cash += 7) {
+    const s = E.newSeason(seeded(1)); s.cash = cash; s.want = 999; s.plan.place = place; E.refit(s);
+    const before = s.plan.cups, at = s.plan.place; s.up[id] = E.level(s, id) + 1; E.refit(s);
+    assert.ok(s.plan.cups >= before, `${id} ${place} ${cash}: ${before} -> ${s.plan.cups}`); assert.equal(s.plan.place, at);
+  }
 });

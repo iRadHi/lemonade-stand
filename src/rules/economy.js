@@ -35,10 +35,10 @@ export function nextDay(s, rnd = Math.random) {
     s.forecast = rnd() < FORECAST_TRUTH ? s.weather : rollWeather(rnd);
   }
   s.plan.staff = level(s, 'helper');
+  delete s.crew;
   s.event = rollEvent(s, rnd);
   s.plan.ad = null;
-  s.plan.cups = s.want;
-  fitPlan(s);
+  refit(s);
 }
 
 export const idealIce = temp => clamp(Math.round((temp - 16) / 5), 0, 4);
@@ -70,7 +70,7 @@ export const needsAnswer = s => !!s.event && ['order', 'deal'].includes(s.event.
 export function answer(s, yes) {
   s.event.yes = yes;
   if (yes && s.event.id === 'deal') { s.cash -= s.event.price; s.cheap = EVENT.dealDays; }
-  fitPlan(s);
+  refit(s);
 }
 export const level = (s, id) => +(s.up[id] || 0);          // בשמירות ישנות זה true, כלומר רמה 1
 export const nextPrice = (s, id) => UPGRADES[id].price[level(s, id)];   // undefined כשהגענו לרמה העליונה
@@ -79,7 +79,10 @@ export const wages = s => staff(s) * WAGE;
 export const fullCapacity = s => Object.keys(UPGRADES).reduce((n, id) => n + level(s, id) * (UPGRADES[id].cups || 0), BASE_CAPACITY);
 export const capacity = s => fullCapacity(s) - (level(s, 'helper') - staff(s)) * UPGRADES.helper.cups;
 export const placeOpen = (s, i) => (i === 0 || s.cash >= PLACES[i].rent + 20);
-export const maxCups = s => clamp(Math.floor((s.cash - PLACES[s.plan.place].rent - adCost(s) - wages(s)) / unitCost(s.plan, s)), 0, capacity(s));
+// לכמה כוסות יש כסף, אחרי שכירות, פרסום ושכר
+export const affordable = s => Math.max(0, Math.floor((s.cash - PLACES[s.plan.place].rent - adCost(s) - wages(s)) / unitCost(s.plan, s)));
+export const maxCups = s => Math.min(affordable(s), capacity(s));
+export const canHire = s => staff(s) < level(s, 'helper') && s.cash >= PLACES[s.plan.place].rent + adCost(s) + wages(s) + WAGE;
 
 // שומר שהתוכנית תהיה אפשרית: מיקום פתוח, ערכים בטווח, ולא יותר כוסות ממה שיש כסף וזמן להכין
 export function fitPlan(s) {
@@ -90,6 +93,16 @@ export function fitPlan(s) {
   while (p.staff && s.cash < PLACES[p.place].rent + adCost(s) + wages(s)) p.staff--;
   for (const k in LIMITS) p[k] = clamp(p[k], ...LIMITS[k]);
   p.cups = clamp(p.cups, 0, maxCups(s));
+}
+
+// חוזרים למה שהשחקן ביקש (want כוסות, crew עובדים) ומתאימים מחדש. בלי זה, בחירה יקרה שבוטלה משאירה אותו עם פחות
+export function refit(s) {
+  s.plan.cups = s.want;
+  s.plan.staff = s.crew ?? level(s, 'helper');
+  // עובד שהשכר שלו בא על חשבון המצרכים ולא מוסיף אף כוס נח היום, אלא אם השחקן ביקש אותו
+  const max = n => maxCups({ ...s, plan: { ...s.plan, staff: n } });
+  while (s.crew === undefined && s.plan.staff && max(s.plan.staff - 1) >= max(s.plan.staff)) s.plan.staff--;
+  fitPlan(s);
 }
 
 export const interested = (s, place, sky, ad = s.ad?.id || s.plan.ad) => {
@@ -171,6 +184,7 @@ export function buyUpgrade(s, id) {
   const price = nextPrice(s, id);
   if (!price || s.cash < price) return false;
   s.cash -= price;
+  if (s.want >= fullCapacity(s)) s.want += UPGRADES[id].cups || 0;     // מי שהכין את המקסימום ממשיך להכין את המקסימום
   s.up[id] = level(s, id) + 1;
   return true;
 }
