@@ -9,12 +9,20 @@ export const BOTS = {
   random: (s, r) => ({ place: 0, price: 2 + Math.floor(r() * 9), cups: 10 + Math.floor(r() * 50), lemon: 1 + Math.floor(r() * 8), sugar: 1 + Math.floor(r() * 8), ice: Math.floor(r() * 5) }),
   same: () => ({ place: 0, price: 4, cups: 25, lemon: 4, sugar: 4, ice: 2 }),
   learner(s) {
-    shop(s, ['sign', 'juicer'], 80);
+    shop(s, ['sign', 'juicer', 'helper'], 150);
     if (E.needsAnswer(s)) E.answer(s, s.event.id === 'order' && s.event.cups < 25);
-    // לומד מתכון לכל מקום לפי מה שהלקוחות אמרו אתמול
-    const f = s.forecast, place = s.rep >= 55 && s.cash > 150 ? 1 : 0, know = s.know ||= {}, L = know[place] ||= { lemon: 5, sugar: 4 };
-    if (s.said && s.said.place === place) { const m = s.said.say.match(/^(lemon|sugar)(High|Low)$/); if (m) L[m[1]] += m[2] === 'High' ? -1 : 1; }
-    return { place, price: f.temp > 30 ? 5 : f.temp < 22 ? 3 : 4, cups: Math.round((f.sky === 'rain' ? 10 : f.temp > 30 ? 45 : 28) * (place ? 1.3 : 1) * (1 + 0.2 * (s.up.juicer || 0))), lemon: L.lemon, sugar: L.sugar, ice: f.temp > 28 ? 3 : f.temp < 22 ? 1 : 2 };
+    // הולך לפי ההמלצה שבמסך, ומתקדם למקום הבא כשיש כסף
+    const f = s.forecast, place = s.cash > 250 ? 2 : s.cash > 110 ? 1 : 0, L = E.advice(s, PLACES[place], f);
+    // כמות ומחיר: מתחיל זהיר, ומשנה לפי הרמז של אתמול באותו מקום
+    const mem = (s.mem ||= {})[place] ||= { cups: 30, price: 4 + (place > 1) }, r = s.last;
+    if (r && r.place === place) {
+      if (r.hint === 'soldout' || r.hint === 'queue') { mem.cups += 15; if (r.hint === 'queue') mem.price++; }
+      if (r.hint === 'left') mem.cups -= 10;
+      if (r.hint === 'pricey') mem.price--;
+      if (r.hint === 'good') mem.price++;
+    }
+    mem.cups = Math.max(10, Math.min(mem.cups, E.capacity(s)));
+    return { place, price: Math.max(2, mem.price), cups: Math.round(mem.cups * (f.sky === 'rain' ? 0.5 : 1)), lemon: L.lemon, sugar: L.sugar, ice: L.ice };
   },
   best(s) {
     shop(s, ['juicer', 'sign', 'helper', 'stand', 'cooler'], 60);
@@ -38,7 +46,7 @@ export const BOTS = {
 };
 export function season(bot, rnd) {
   const s = E.newSeason(rnd);
-  for (;;) { Object.assign(s.plan, BOTS[bot](s, rnd)); E.openDay(s, rnd); s.full = s.report.queue > 0; s.said = { place: s.plan.place, say: s.report.say }; if (E.isLastDay(s)) return s; E.nextDay(s, rnd); }
+  for (;;) { Object.assign(s.plan, BOTS[bot](s, rnd)); E.openDay(s, rnd); s.full = s.report.queue > 0; s.last = { place: s.plan.place, hint: s.report.hint }; if (E.isLastDay(s)) return s; E.nextDay(s, rnd); }
 }
 export function stats(bot, n = 3000) {
   const rnd = seeded(7), all = Array.from({ length: n }, () => season(bot, rnd).cash).sort((a, b) => a - b);

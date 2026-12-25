@@ -76,7 +76,7 @@ test('מבקרת אוכל: מתכון מדויק מעלה מוניטין, גרו
   assert.equal(run(0), 12); assert.equal(run(2), -12);
 });
 test('שמירה ישנה, בלי טעמים ואירועים, ממשיכה לעבוד', () => {
-  const s = E.newSeason(seeded(8)); for (const k of ['tastes', 'notes', 'ad', 'cheap', 'event']) delete s[k]; delete s.plan.ad;
+  const s = E.newSeason(seeded(8)); for (const k of ['tastes', 'learned', 'ad', 'cheap', 'event']) delete s[k]; delete s.plan.ad;
   E.openDay(s, seeded(1)); E.nextDay(s, seeded(1)); E.openDay(s, seeded(1)); assert.ok(Number.isFinite(s.cash) && Number.isFinite(s.rep));
 });
 test('עובדים מקבלים שכר יומי, ומי שבחופש לא עולה ולא מכין', () => {
@@ -85,9 +85,20 @@ test('עובדים מקבלים שכר יומי, ומי שבחופש לא עול
   E.nextDay(s, seeded(1)); assert.equal(s.plan.staff, 2);
   s.cash = 40; E.fitPlan(s); assert.equal(s.plan.staff, 1);
 });
-test('מיקום נעול לא נבחר', () => {
-  const s = E.newSeason(seeded(4)); s.plan.place = 2; E.fitPlan(s);
-  assert.equal(s.plan.place, 0);
+test('מקום נפתח לפי כסף בלבד, גם עם מוניטין אפס', () => {
+  const s = E.newSeason(seeded(4)); s.rep = 0; s.cash = 60; s.plan.place = 2; E.fitPlan(s); assert.equal(s.plan.place, 0);
+  assert.ok(E.placeOpen(s, 1));
+  s.cash = 170; s.plan.place = 3; E.fitPlan(s); assert.equal(s.plan.place, 3);
+});
+test('אחרי יום אחד במקום, מי שהולך לפי ההמלצה מקבל טעם מושלם, בכל מקום ובכל עונה', () => {
+  for (let n = 0; n < 60; n++) {
+    const rnd = seeded(n + 1), s = E.newSeason(rnd); s.cash = 9000;
+    for (let i = 0; i < PLACES.length; i++) for (let d = 0; d < 2; d++) {
+      s.event = null; s.plan.place = i; Object.assign(s.plan, E.advice(s, PLACES[i], s.weather), { price: 3, cups: 30 }); delete s.plan.sure;
+      E.openDay(s, rnd); if (d) { assert.equal(s.report.taste, 100); assert.equal(s.report.say, 'perfect'); } else assert.ok(s.report.taste >= 55);
+      s.phase = 'morning';
+    }
+  }
 });
 test('סבתא עוזרת פעם אחת בלבד', () => {
   const s = E.newSeason(seeded(5));

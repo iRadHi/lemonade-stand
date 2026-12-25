@@ -1,6 +1,6 @@
 // הדוכן: עץ, סוכך, שלט, קנקן שנמזג וכוסות. קדמת הדוכן פונה ל-z+
 import * as T from 'three';
-import { rng, box, ball, rod, lathe, fuse, mesh, solid, windy, canvas, foliage, speckle, clamp, smooth, mix } from './kit.js';
+import { rng, box, ball, rod, lathe, fuse, mesh, solid, windy, canvas, foliage, speckle, clamp, smooth, mix, clock } from './kit.js';
 
 export const TOP = 0.86;                       // גובה הדלפק
 export const CASH = new T.Vector3(-0.28, TOP + 0.2, 0.08);
@@ -54,19 +54,20 @@ export function stand() {
   till.position.set(CASH.x, TOP, CASH.z); root.add(till);
 
   /* סוכך: פסים עם שיפוע, קצה גלי ונפנוף ברוח */
-  const A = [], n = 12, W = 2.62;
-  for (let i = 0; i < n; i++) {
+  const n = 12, W = 2.62;
+  const awning = (c1, c2) => { const A = []; for (let i = 0; i < n; i++) {
     const g = new T.PlaneGeometry(W / n, 1.3, 2, 8), p = g.attributes.position, x0 = -W / 2 + (i + 0.5) * W / n;
     for (let j = 0; j < p.count; j++) { const u = 0.5 - p.getY(j) / 1.3, x = p.getX(j), belly = Math.cos(x / (W / n) * Math.PI) * 0.022; p.setXYZ(j, x + x0, mix(2.44, 1.98, u) - Math.sin(u * Math.PI) * 0.05 + belly, mix(-0.52, 0.72, u)); }
     g.computeVertexNormals();
-    const c = i % 2 ? '#fffaf0' : '#ffc928'; A.push({ g, c, sway: 0.12 });
+    const c = i % 2 ? c1 : c2; A.push({ g, c, sway: 0.12 });
     const f = new T.CircleGeometry(W / n / 2, 10, Math.PI, Math.PI); f.scale(1, 1.35, 1);
     A.push({ g: f, c, p: [x0, 1.985, 0.725], sway: 0.45 });
   }
   // דגלונים בין העמודים
-  const flag = new T.Shape(); flag.moveTo(-0.075, 0); flag.lineTo(0.075, 0); flag.lineTo(0, -0.15);
+    const flag = new T.Shape(); flag.moveTo(-0.075, 0); flag.lineTo(0.075, 0); flag.lineTo(0, -0.15);
   for (let i = 0; i < 11; i++) { const u = (i + 0.5) / 11; A.push({ g: new T.ShapeGeometry(flag), c: ['#ff6f61', '#4fb8b0', '#ffffff', '#5aa6e8'][i % 4], p: [mix(-1.04, 1.04, u), 1.9 - Math.sin(u * Math.PI) * 0.13, 0.4], sway: 0.9 }); }
-  root.add(mesh(fuse(A, { sway: true }), windy));
+  return fuse(A, { sway: true }); };
+  const roof = mesh(awning('#fffaf0', '#ffc928'), windy); root.add(roof);
 
   /* שלטים */
   const font = 'px "Rubik Variable", sans-serif';
@@ -113,6 +114,44 @@ export function stand() {
     root.add(mesh(foliage([[x, 0.42, z, 0.2], [x - 0.13, 0.36, z + 0.05, 0.14], [x + 0.13, 0.37, z, 0.15]], { dark: '#2f6d34', light: '#9fd256', leaves: 170, size: 0.05, sway: 0.4, seed: s, tint: [t, 0.3] }), windy));
   }
 
+  /* הדוכן הגדול. דרגה 1: אגף צד, לימון ענק ושרשרת אורות. דרגה 2: סוכך טורקיז־זהב ושלט מואר */
+  const bulbs = [0, 1].map(() => new T.MeshStandardMaterial({ color: '#fff3c4', emissive: '#ffb52e', emissiveIntensity: 0.9, roughness: 0.4 }));
+  const marquee = canvas(1024, 384, () => {});
+  let extra = null, giant = null, size = 0, grow = 0;
+  function build() {
+    if (extra) { root.remove(extra); extra.traverse(o => o.geometry && o.geometry.dispose()); extra = giant = null; }
+    roof.geometry.dispose(); roof.geometry = size > 1 ? awning('#ffe08a', '#1f9d98') : awning('#fffaf0', '#ffc928');
+    if (!size) return;
+    extra = new T.Group(); giant = new T.Group(); root.add(extra); extra.add(giant);
+    const P = [], L = [[], []], add = (g, c, p, r, s) => P.push({ g, c, p, r, s }), bulb = (x, y, z, k = 0.036) => { const i = (L[0].length + L[1].length) % 2; L[i].push({ g: ball(k, 8, 6), c: '#fff', p: [x, y, z] }); };
+    // אגף צד: מדף פירות מדורג עם גגון
+    const x0 = -1.62;
+    for (let i = 0; i < 4; i++) add(box(0.17, 0.66, 0.05, 0.014), wood('#e0a05a'), [x0 - 0.27 + i * 0.18, 0.36, 0.1]);
+    for (const x of [x0 - 0.38, x0 + 0.38]) { add(box(0.06, 1.75, 0.06, 0.012), '#fff3da', [x, 0.87, -0.36]); add(box(0.05, 0.68, 0.5, 0.012), wood('#d8954f'), [x, 0.35, -0.14]); }
+    for (const [y, z] of [[0.7, -0.02], [1.02, -0.26]]) add(box(0.84, 0.05, 0.3, 0.014), wood('#f0bb78', 0.1), [x0, y, z]);
+    for (const [y, z, c, k] of [[0.79, -0.02, '#ffd42e', 1.25], [1.11, -0.26, '#ff8a3c', 1]]) for (let i = 0; i < 12; i++) add(ball(0.06, 10, 8), i % 5 === 4 ? '#7fbf45' : c, [x0 - 0.29 + (i % 6) * 0.115, y + (i > 5 ? 0.02 : 0), z - 0.06 + (i > 5 ? 0.12 : 0)], [i, i * 2, 0], [k, 1, 1]);
+    const c1 = size > 1 ? '#1f9d98' : '#ff7f6e';
+    for (let i = 0; i < 5; i++) add(box(0.186, 0.03, 0.72, 0.01), i % 2 ? '#fffaf0' : c1, [x0 - 0.37 + i * 0.185, 1.74, -0.16], [0.3, 0, 0]);
+    // לימון ענק על הגג
+    const lemonade3d = lathe([[0.001, -0.42], [0.05, -0.41], [0.08, -0.35], [0.2, -0.27], [0.28, -0.12], [0.3, 0.02], [0.26, 0.17], [0.16, 0.29], [0.07, 0.35], [0.05, 0.41], [0.001, 0.42]], 24);
+    giant.add(mesh(fuse([{ g: lemonade3d, c: (v, c) => c.set('#ffd42e').multiplyScalar(0.93 + 0.07 * Math.sin(v.y * 70) * Math.sin(v.x * 60 + v.z * 40)), r: [0, 0, -1.2] }, { g: ball(0.17, 12, 8), c: '#5fae3f', p: [0.44, 0.27, 0], r: [0, 0, 0.5], s: [1, 0.16, 0.5] }, { g: ball(0.13, 12, 8), c: '#7cc05a', p: [0.33, 0.33, 0.05], r: [0, 0.7, 1.4], s: [1, 0.16, 0.5] }]), solid));
+    giant.position.set(0, size > 1 ? 3.3 : 2.78, 0.02);
+    // שרשרת אורות לאורך הסוכך
+    for (let i = 0; i <= 18; i++) { const u = i / 18; bulb(mix(-1.27, 1.27, u), 1.89 - Math.abs(Math.sin(u * Math.PI * 3)) * 0.09, 0.76); }
+    if (size > 1) {
+      for (const x of [-0.72, 0.72]) add(box(0.07, 0.75, 0.07, 0.015), '#e0a24a', [x, 2.5, -0.1]);
+      add(box(2.0, 0.66, 0.1, 0.05), '#e0a24a', [0, 2.76, 0]);
+      const face = mesh(new T.PlaneGeometry(1.78, 0.5), new T.MeshStandardMaterial({ map: marquee, roughness: 0.6 }), false); face.position.set(0, 2.76, 0.056); extra.add(face);
+      for (let i = 0; i < 15; i++) for (const y of [2.47, 3.05]) bulb(-0.94 + i * 0.134, y, 0.06, 0.03);
+      for (let i = 1; i < 5; i++) for (const x of [-0.94, 0.94]) bulb(x, 2.47 + i * 0.116, 0.06, 0.03);
+      for (const x of [-1.08, 1.08]) { add(ball(0.08), '#ffd34d', [x, 2.12, 0.34]); add(rod(0.05, 0.05, 1.06, 12), '#ffd34d', [x, 1.42, 0.34]); }
+      add(box(2.24, 0.05, 0.035, 0.01), '#ffd34d', [0, 0.7, 0.33]);
+    } else { add(rod(0.03, 0.03, 0.4), '#a9683a', [0, 2.42, 0]); add(rod(0.2, 0.26, 0.07, 18), '#fff3da', [0, 2.44, 0]); }
+    extra.add(mesh(fuse(P, { ao: 0.3 }), solid)); L.forEach((q, i) => extra.add(mesh(fuse(q), bulbs[i], false)));
+  }
+  const drawMarquee = (x, w, h) => { x.fillStyle = '#c23f38'; x.fillRect(0, 0, w, h); x.direction = 'rtl'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#ffe08a'; x.font = '900 168' + font; x.fillText('הכי טעים בעיר', w / 2, h / 2 + 10, w - 70); };
+  marquee.redraw(drawMarquee); document.fonts.load('900 40' + font, 'לימונדה').then(() => marquee.redraw(drawMarquee));
+
   let pouring = null, bump = 0;
   const grip = new T.Vector3(), lip = new T.Vector3();
   return {
@@ -124,11 +163,17 @@ export function stand() {
     pour(i, done) { const c = cups[i]; c.visible = true; c.position.copy(SPOTS[i]); c.userData.fill.scale.y = 0.02; pouring = { i, t: 0, done }; },
     ready(i) { cups[i].visible = true; cups[i].position.copy(SPOTS[i]); cups[i].userData.fill.scale.y = 1; },
     ring() { bump = 1; },
+    size(n) { if (n === size) return; grow = n > size ? 1 : 0; size = n; build(); },
     // איפה היד של המוכר צריכה להיות בזמן מזיגה
     grip: () => pouring && root.localToWorld(grip.set(-0.13, 0.16, 0).applyEuler(jug.rotation).add(jug.position)),
     tick(dt) {
       shown = mix(shown, level, 1 - Math.exp(-3 * dt)); juice.scale.y = Math.max(0.05, shown); juice.visible = shown > 0.03; bits.visible = juice.visible; bits.position.y = 0.2 * juice.scale.y;
       bump = Math.max(0, bump - dt * 4); till.scale.set(1 + bump * 0.08, 1 - Math.sin(bump * 9) * 0.12 * bump, 1 + bump * 0.08);
+      if (extra) {
+        grow = Math.max(0, grow - dt * 1.4); extra.scale.setScalar(1 + Math.sin(grow * 12) * 0.07 * grow);
+        giant.rotation.y = Math.sin(clock.value * 0.8) * 0.45;
+        const t = Math.sin(clock.value * 3.2) * (size > 1 ? 0.7 : 0.25); bulbs[0].emissiveIntensity = 0.9 + t; bulbs[1].emissiveIntensity = 0.9 - t;
+      }
       jug.position.copy(JUG); jug.rotation.set(0, 0, 0); stream.visible = false;
       if (!pouring) return;
       const q = pouring, D = 0.95; q.t += dt;

@@ -12,20 +12,18 @@ const SAY = {
 const HINT = {
   good: 'יום מצוין! אפשר לנסות מחיר קצת יותר גבוה, או מקום חדש.',
   none: 'לא הכנתם לימונדה היום, אז לא היה מה למכור.',
-  lemonHigh: 'הלקוחות אמרו שחמוץ מדי. אולי פחות לימונים?', lemonLow: 'הלקוחות ביקשו יותר טעם של לימון.',
-  sugarHigh: 'הלקוחות אמרו שמתוק מדי. אולי פחות סוכר?', sugarLow: 'הלקוחות רצו לימונדה מתוקה יותר.',
-  iceHigh: 'היה יותר מדי קרח ליום כזה.', iceLow: 'הלימונדה הייתה פושרת. ביום חם שמים יותר קרח.'
+  lemonHigh: 'היה חמוץ מדי.', lemonLow: 'היה חסר לימון.', sugarHigh: 'היה מתוק מדי.', sugarLow: 'היה חסר סוכר.', iceHigh: 'היה יותר מדי קרח לחום של היום.', iceLow: 'הלימונדה הייתה פושרת, חסר קרח.'
 };
 const hintText = r => ({
   soldout: `${r.soldout} לקוחות הלכו כי נגמרה הלימונדה. כדאי להכין יותר.`,
   pricey: `${r.pricey} אנשים אמרו שיקר להם. אולי להוריד מעט את המחיר?`,
   left: `נשארו ${r.left} כוסות. מחר אפשר להכין פחות, או למשוך יותר אנשים.`
-}[r.hint] || HINT[r.hint]);
+}[r.hint] || HINT[r.hint] + (/High|Low/.test(r.hint) ? ' מחר נראה לכם מתכון מדויק למקום הזה.' : ''));
 
 export async function regular(world, panel, hud) {
   const s = load('regular') || E.newSeason(), keep = () => save('regular', s);
   const showHud = (cash = s.cash, rep = s.rep) => { hud.innerHTML = `<span>🪙 <b>${num(cash)}</b> ₪</span><span>💛 <b>${Math.round(rep)}</b></span><span>📅 <b>${s.day}</b>/${DAYS}</span>`; };
-  const dress = () => { world.view(s.phase === 'morning' ? 'morning' : 'evening'); world.level(1); world.weather(s.phase === 'morning' ? s.forecast.sky : s.weather.sky); world.stand(Object.keys(s.up).map(k => UPGRADES[k].icon)); };
+  const dress = () => { world.place(PLACES[s.plan.place].id); world.size(E.level(s, 'stand')); world.view(s.phase === 'morning' ? 'morning' : 'evening'); world.level(1); world.weather(s.phase === 'morning' ? s.forecast.sky : s.weather.sky); world.stand(Object.keys(s.up).map(k => UPGRADES[k].icon)); };
 
   for (;;) {
     keep(); world.clear(); dress(); showHud();
@@ -46,16 +44,16 @@ export async function regular(world, panel, hud) {
       return `<div class="step"><span class="s-label">${icon} ${title}</span><div class="s-row"><button data-act="${key}-${by}" aria-label="עוד ${label}" ${p[key] >= b ? 'disabled' : ''}>+</button><output>${p[key]}${unit || ''}</output><button data-act="${key}--${by}" aria-label="פחות ${label}" ${p[key] <= a ? 'disabled' : ''}>−</button></div></div>`;
     };
     return screen(panel, () => {
-      const unit = E.unitCost(p, s), gain = p.price - unit, L = PLACES[p.place], own = E.level(s, 'helper'), note = s.notes?.[L.id], order = E.ordered(s), w = E.weatherAt(L, f);
+      const unit = E.unitCost(p, s), gain = p.price - unit, L = PLACES[p.place], own = E.level(s, 'helper'), order = E.ordered(s), w = E.weatherAt(L, f), tip = E.advice(s, L, f), exact = p.lemon === tip.lemon && p.sugar === tip.sugar && p.ice === tip.ice;
       if (!recipe) return `
         <div class="forecast"><span class="big-icon">${SKIES[f.sky].icon}</span><div><b>${SKIES[f.sky].name}, ${f.temp}°</b><small>${s.day === 1 ? 'היום הראשון: התחזית בטוחה' : `התחזית נכונה ב־${FORECAST_TRUTH * 100}% מהימים`}</small></div></div>
-        <div class="places">${PLACES.map((L, i) => { const open = E.placeOpen(s, i); return `<button data-act="place-${i}" class="${i === p.place ? 'on' : ''}" aria-pressed="${i === p.place}" ${open ? '' : 'disabled'}>${L.icon} ${L.name}<small>${open ? (L.rent ? `שכירות ${L.rent} ₪` : 'חינם') : s.rep < L.rep ? `🔒 מוניטין ${L.rep}` : `🔒 צריך ${L.rent + 20} ₪`}</small></button>`; }).join('')}</div>
+        <div class="places">${PLACES.map((L, i) => { const open = E.placeOpen(s, i); return `<button data-act="place-${i}" class="${i === p.place ? 'on' : ''}" aria-pressed="${i === p.place}" ${open ? '' : 'disabled'}>${L.icon} ${L.name}<small>${open ? (L.rent ? `שכירות ${L.rent} ₪` : 'חינם') : `🔒 צריך ${L.rent + 20} ₪`}</small></button>`; }).join('')}</div>
         ${s.event ? `<p class="m-event"><i>${EVENTS[s.event.id].icon}</i><span><b>${EVENTS[s.event.id].name}</b> ${eventText()}</span></p>` : ''}
         <div class="m-ads"><span>📣 פרסום</span>${s.ad ? `<b>${ADS[s.ad.id].icon} ${ADS[s.ad.id].name} עובד ${s.ad.left === 1 ? 'היום, יום אחרון' : `עוד ${s.ad.left} ימים`}</b>` : Object.entries(ADS).map(([k, a]) => `<button data-act="ad-${k}" class="${p.ad === k ? 'on' : ''}" aria-pressed="${p.ad === k}" ${E.canAdvertise(s, k) ? '' : 'disabled'}>${a.icon} ${a.name}<small>+${a.boost * 100}% אנשים<br>${a.days > 1 ? `${a.days} ימים` : 'יום אחד'}</small><em>${a.price} ₪</em></button>`).join('')}</div>
         <div class="n-go"><button class="main" data-act="recipe">למתכון ולמחיר</button></div>`;
       return `
         <div class="m-where"><button class="soft" data-act="back">→ חזרה</button><span><b>${L.icon} ${L.name}</b> ${SKIES[w.sky].icon} ${w.temp}°${L.indoor ? ' ממוזג' : ''}${p.ad || s.ad ? ` ${ADS[p.ad || s.ad.id].icon}` : ''}${s.event ? ` ${EVENTS[s.event.id].icon}` : ''}</span></div>
-        <h3>מתכון <small>${note ? `הכי הצליח כאן: 🍋 ${note.lemon} 🥄 ${note.sugar}` : 'עוד לא ניסיתם כאן. הטעם שונה בכל מקום'}</small></h3>
+        <div class="m-tip ${tip.sure ? 'sure' : ''}"><span><b>${tip.sure ? 'מה שאוהבים כאן' : 'מה ששמענו על המקום'}</b><small>${tip.sure ? `הטעם קבוע לכל העונה. הקרח לפי ${w.temp}°` : 'בערך. אחרי יום אחד כאן נדע בדיוק'}</small></span><button class="soft" data-act="tip" ${exact ? 'disabled' : ''}>${exact ? '✓ מוכן' : `🍋${tip.lemon} 🥄${tip.sugar} 🧊${tip.ice}`}</button></div>
         <div class="steps three">${step('lemon', '🍋', 'לימון')}${step('sugar', '🥄', 'סוכר')}${step('ice', '🧊', 'קרח')}</div>
         <div class="steps two">${step('cups', '🥤', `כוסות <small>עד ${E.maxCups(s)}</small>`, '', 5)}${step('price', '🏷️', 'מחיר', ' ₪')}</div>
         ${own ? `<div class="m-staff"><span>🧑‍🍳 עובדים היום <small>${WAGE} ₪ ליום לכל אחד</small></span><button data-act="staff--1" aria-label="פחות עובדים" ${E.staff(s) ? '' : 'disabled'}>−</button><output>${E.staff(s)}</output><button data-act="staff-1" aria-label="עוד עובדים" ${E.staff(s) < own ? '' : 'disabled'}>+</button></div>` : ''}
@@ -65,9 +63,10 @@ export async function regular(world, panel, hud) {
     }, act => {
       if (act === 'open') { happy(); return true; }
       if (act === 'recipe' || act === 'back') { recipe = act === 'recipe'; pop(3); panel.scrollTop = 0; return; }
+      if (act === 'tip') { const { lemon, sugar, ice } = E.advice(s, PLACES[p.place], f); Object.assign(p, { lemon, sugar, ice }); p.cups = s.want; E.fitPlan(s); keep(); pop(6); return; }
       if (act.startsWith('ad-')) { const k = act.slice(3); p.ad = p.ad === k ? null : k; p.cups = s.want; E.fitPlan(s); keep(); pop(4); return; }
       const m = act.match(/^(\w+)-(-?\d+)$/);
-      if (m[1] === 'place') p.place = +m[2]; else p[m[1]] += +m[2];
+      if (m[1] === 'place') { p.place = +m[2]; world.place(PLACES[p.place].id); } else p[m[1]] += +m[2];
       if (m[1] === 'cups') s.want = p.cups; else p.cups = s.want;
       E.fitPlan(s); keep(); pop(p[m[1]] % 9);
     });
@@ -155,6 +154,7 @@ export async function regular(world, panel, hud) {
       <div class="n-money"><span>מכירות${sign(r.income)}</span><span>מצרכים${sign(-r.cost)}</span>${r.rent ? `<span>שכירות${sign(-r.rent)}</span>` : ''}${r.wage ? `<span>שכר${sign(-r.wage)}</span>` : ''}${r.ad ? `<span>פרסום${sign(-r.ad)}</span>` : ''}${r.orderPay ? `<span>הזמנה${sign(r.orderPay)}</span>` : ''}${r.refund ? `<span>שאריות${sign(r.refund)}</span>` : ''}</div>
       ${r.visitors ? `<section><h3>${r.visitors} אנשים התעניינו</h3><div class="n-crowd">${parts.map(([c, v]) => `<i class="${c}" style="flex-grow:${v}"></i>`).join('')}</div>
       <div class="n-keys">${parts.map(([c, v, t]) => `<span class="${c}"><b>${v}</b> ${t}</span>`).join('')}</div></section>` : ''}
+      ${r.sold && r.diff ? `<section><h3>מה אמרו על הטעם</h3><div class="n-taste">${[['lemon', '🍋', 'לימון'], ['sugar', '🥄', 'סוכר'], ['ice', '🧊', 'קרח']].map(([k, i, t]) => { const v = r.diff[k]; return `<span class="${v ? '' : 'ok'}">${i} ${t}<b>${!v ? '✓ בול' : `${Math.abs(v) > 1 ? 'הרבה ' : 'קצת '}${v > 0 ? 'יותר מדי' : 'פחות מדי'}`}</b></span>`; }).join('')}</div></section>` : ''}
       <div class="n-two"><section><h3>💛 מוניטין ${Math.round(r.repAfter)} ${d ? `<b class="${d < 0 ? 'minus' : 'plus'}" dir="ltr">${d > 0 ? '▲' : '▼'} ${Math.abs(d)}</b>` : ''}</h3><div class="n-bar"><i style="--to:${r.repAfter / 100}"></i></div></section>
       <section><h3>${'⭐'.repeat(n)}${n < STARS.length ? ` ${n ? 'הבא' : 'לכוכב'}: ${num(goal)} ₪` : ' כל הכוכבים!'}</h3><div class="n-bar gold"><i style="--to:${Math.min(1, s.cash / goal)}"></i></div></section></div>
       ${r.gift ? `<p class="n-say"><span>👵</span>סבתא נתנה ${r.gift} ₪ כדי שתמשיכו. זה קורה רק פעם אחת!</p>` : ''}

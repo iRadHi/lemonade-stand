@@ -1,6 +1,7 @@
 // השכונה: שמיים, רחוב, בתים, גדר ועצים. כמעט הכול ממוזג לכמה עצמים בלבד
 import * as T from 'three';
-import { rng, box, ball, rod, fuse, mesh, solid, windy, foliage, canvas, speckle, mix, clock } from './kit.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { rng, box, ball, rod, fuse, mesh, solid, windy, foliage, canvas, speckle, clock } from './kit.js';
 
 export const sky = {
   top: { value: new T.Color() }, low: { value: new T.Color() }, sun: { value: new T.Vector3(0, 1, 0) }, glow: { value: new T.Color() }
@@ -17,14 +18,46 @@ export function skyDome() {
   return new T.Mesh(new T.SphereGeometry(80, 24, 16), m);
 }
 
+/* ---------- חלקים משותפים לכל המקומות ---------- */
+export const panes = new T.MeshStandardMaterial({ color: '#7fb4cc', roughness: 0.12, metalness: 0.15, emissive: '#ffb648', emissiveIntensity: 0 });
+export const puff = new T.MeshStandardMaterial({ color: '#fff', roughness: 1, emissive: '#cfe3f2', emissiveIntensity: 0.55, fog: false });
+export const GREEN = { dark: '#2f6d34', light: '#a9d64f' }, DEEP = { dark: '#245c40', light: '#7cc05a' };
+export function plane(root, w, d, map, x, y, z, rough = 0.95) { const e = new T.Mesh(new T.PlaneGeometry(w, d), new T.MeshStandardMaterial({ map, roughness: rough })); e.rotation.x = -Math.PI / 2; e.position.set(x, y, z); e.receiveShadow = true; root.add(e); return e; }
+export const lawnMap = (rx, ry) => canvas(256, 256, (x, w, h) => { x.fillStyle = '#86bd4c'; x.fillRect(0, 0, w, h); speckle(x, w, h, ['#5f9a34', '#a5d566', '#c2e080', '#6fae3f'], 5200, 3, 5); }, [rx, ry]);
+export function tree(G, x, z, h, k, seed, o) {
+  const r = 0.17 * k;
+  G.push(fuse([{ g: rod(r * 0.6, r, h, 9), c: '#8a5f3c', p: [x, h / 2, z] }, { g: rod(r * 0.3, r * 0.5, h * 0.6, 7), c: '#7d5535', p: [x + 0.24, h * 0.93, z], r: [0, 0, -0.6] }, { g: rod(r * 0.3, r * 0.5, h * 0.6, 7), c: '#7d5535', p: [x - 0.26, h * 0.95, z], r: [0, 0, 0.65] }], { sway: true, ao: 0.4 }));
+  G.push(foliage([[0, 0.35, 0, 0.95], [-0.8, 0, 0.15, 0.72], [0.82, 0.05, 0.1, 0.74], [0.1, 0.95, -0.05, 0.72], [-0.3, 0.15, 0.62, 0.62], [0.45, 0.3, 0.6, 0.55]].map(b => [x + b[0] * k, h + 0.3 + b[1] * k, z + b[2] * k, b[3] * k]), { seed, leaves: 1500, size: 0.13, ...o }));
+}
+export const bush = (G, x, z, k, tint, seed, o = GREEN) => G.push(foliage([[x, k * 0.6, z, k], [x + k * 0.8, k * 0.5, z + 0.05, k * 0.75], [x - k * 0.8, k * 0.5, z, k * 0.72]], { ...o, leaves: 260, size: 0.075, sway: 0.4, seed, tint: tint && [tint, 0.2] }));
+export const hills = (G, list) => G.push(fuse(list.map(([x, r, c]) => ({ g: ball(r, 24, 12), c, p: [x, -r * 0.62, -40], s: [1.7, 1, 1] })), { sway: true }));
+// הצמחים הקרובים לעצם אחד והרחוקים לאחר, כי רק הקרובים מטילים צל
+export function plant(root, G) {
+  const near = g => { g.computeBoundingSphere(); return g.boundingSphere.center.z > -6; };
+  for (const cast of [true, false]) { const list = G.filter(g => near(g) === cast); if (list.length) { const e = mesh(mergeGeometries(list), windy); e.castShadow = cast; root.add(e); } }
+}
+// at(i) מחזיר [x, z] של להב, או null כדי לדלג
+export function grass(root, n, R, at) {
+  const pos = [], nor = [], col = [], sw = [], a = new T.Color('#5a9632'), b = new T.Color('#b5dc62'), c = new T.Color();
+  for (let i = 0; i < n; i++) {
+    const p = at(i); if (!p) continue;
+    const [x, z] = p, h = 0.07 + R() * 0.13, w = 0.014 + R() * 0.012, q = R() * 6, k = R() * 0.4, dx = Math.cos(q) * w, dz = Math.sin(q) * w, l = (R() - 0.5) * 0.08;
+    pos.push(x - dx, -0.02, z - dz, x + dx, -0.02, z + dz, x + l, h, z + l); nor.push(0, 1, 0, 0, 1, 0, 0, 1, 0); sw.push(0, 0, 0.8);
+    c.lerpColors(a, b, k); col.push(c.r, c.g, c.b, c.r, c.g, c.b); c.lerpColors(a, b, k + 0.6); col.push(c.r, c.g, c.b);
+  }
+  const g = new T.BufferGeometry();
+  for (const [name, v, s] of [['position', pos, 3], ['normal', nor, 3], ['color', col, 3], ['sway', sw, 1]]) g.setAttribute(name, new T.Float32BufferAttribute(v, s));
+  const e = mesh(g, windy); e.castShadow = false; root.add(e);
+}
+
+/* ---------- השכונה ---------- */
 export function street() {
   const root = new T.Group(), R = rng(7), P = [], add = (g, c, p, r, s) => P.push({ g, c, p, r, s });
   const shadeOf = (hex, k) => new T.Color(hex).multiplyScalar(1 + (R() - 0.5) * k);
 
   /* קרקע */
-  const plane = (w, d, map, x, y, z) => { const e = new T.Mesh(new T.PlaneGeometry(w, d), new T.MeshStandardMaterial({ map, roughness: 0.95 })); e.rotation.x = -Math.PI / 2; e.position.set(x, y, z); e.receiveShadow = true; root.add(e); return e; };
-  plane(60, 60, canvas(256, 256, (x, w, h) => { x.fillStyle = '#86bd4c'; x.fillRect(0, 0, w, h); speckle(x, w, h, ['#5f9a34', '#a5d566', '#c2e080', '#6fae3f'], 5200, 3, 5); }, [22, 22]), 0, -0.02, -31.2);
-  plane(40, 3.7, canvas(512, 512, (x, w, h) => {
+  plane(root, 60, 60, lawnMap(22, 22), 0, -0.02, -31.2);
+  plane(root, 40, 3.7, canvas(512, 512, (x, w, h) => {
     const q = rng(21); x.fillStyle = '#a8977c'; x.fillRect(0, 0, w, h);
     for (let j = 0; j < 4; j++) for (let i = -1; i < 4; i++) {
       const l = 74 + q() * 9; x.fillStyle = `hsl(${36 + q() * 6} ${28 + q() * 12}% ${l}%)`;
@@ -33,7 +66,7 @@ export function street() {
     }
     speckle(x, w, h, ['#8f7f66', '#fff6e2', '#b7a486'], 6000, 5, 3);
   }, [40 / 2.2, 3.7 / 2.2]), 0, 0, 0.65);
-  plane(40, 12, canvas(256, 256, (x, w, h) => { x.fillStyle = '#6d7480'; x.fillRect(0, 0, w, h); speckle(x, w, h, ['#4f5561', '#8b93a0', '#a3aab5'], 5000, 9, 3); }, [16, 5]), 0, -0.12, 8.5);
+  plane(root, 40, 12, canvas(256, 256, (x, w, h) => { x.fillStyle = '#6d7480'; x.fillRect(0, 0, w, h); speckle(x, w, h, ['#4f5561', '#8b93a0', '#a3aab5'], 5000, 9, 3); }, [16, 5]), 0, -0.12, 8.5);
   for (let i = -14; i < 14; i++) add(box(1.395, 0.16, 0.2, 0.03), shadeOf('#d9d2c2', 0.12), [i * 1.4, -0.06, 2.56]);
   for (let i = -5; i < 5; i++) add(box(1.5, 0.01, 0.14, 0.004), '#f4efdf', [i * 2.8, -0.115, 4.3]);
 
@@ -93,37 +126,23 @@ export function street() {
   glass.push({ g: ball(0.12), c: '#fff', p: [-1.82, 2.72, -1.35] });
   add(rod(0.04, 0.04, 0.9), '#8a5a35', [2.2, 0.45, -1.4]); add(box(0.24, 0.2, 0.42, 0.06), '#e2574c', [2.2, 0.98, -1.35]); add(box(0.02, 0.17, 0.04, 0.005), '#ffd34d', [2.34, 1.1, -1.3]);
   root.add(mesh(fuse(P, { ao: 0.32 }), solid));
-  const panes = new T.MeshStandardMaterial({ color: '#7fb4cc', roughness: 0.12, metalness: 0.15, emissive: '#ffb648', emissiveIntensity: 0 });
   root.add(mesh(fuse(glass), panes, false));
 
   /* צמחייה */
-  const G = [], trunk = (x, z, h, r) => G.push(fuse([{ g: rod(r * 0.6, r, h, 9), c: '#8a5f3c', p: [x, h / 2, z] }, { g: rod(r * 0.3, r * 0.5, h * 0.6, 7), c: '#7d5535', p: [x + 0.24, h * 0.93, z], r: [0, 0, -0.6] }, { g: rod(r * 0.3, r * 0.5, h * 0.6, 7), c: '#7d5535', p: [x - 0.26, h * 0.95, z], r: [0, 0, 0.65] }], { sway: true, ao: 0.4 }));
-  const tree = (x, z, h, k, seed, o) => { trunk(x, z, h, 0.17 * k); G.push(foliage([[0, 0.35, 0, 0.95], [-0.8, 0, 0.15, 0.72], [0.82, 0.05, 0.1, 0.74], [0.1, 0.95, -0.05, 0.72], [-0.3, 0.15, 0.62, 0.62], [0.45, 0.3, 0.6, 0.55]].map(b => [x + b[0] * k, h + 0.3 + b[1] * k, z + b[2] * k, b[3] * k]), { seed, leaves: 1500, size: 0.13, ...o })); };
-  const green = { dark: '#2f6d34', light: '#a9d64f' }, deep = { dark: '#245c40', light: '#7cc05a' };
-  tree(-2.75, -3.6, 2.1, 1.25, 1, { ...green, tint: ['#ffd33a', 0.07] });          // עץ לימון, כמובן
-  tree(4.9, -4.6, 1.9, 1.1, 2, { ...deep, leaves: 1000 });
-  tree(-6.6, -6.5, 2.1, 1.3, 3, { ...deep, leaves: 700 }); tree(-1.9, -13.5, 2.6, 1.7, 4, { ...deep, leaves: 700 }); tree(6, -13, 2.6, 1.6, 5, { ...green, leaves: 700 });
-  for (const [i, [x, z, k, t]] of [[-1.0, -2.25, 0.36, '#ff8fa8'], [-0.2, -2.35, 0.3, '#ffffff'], [0.6, -2.25, 0.36, '#ff6f7d'], [1.5, -2.3, 0.33, '#ffd34d'], [4.3, -2.25, 0.4, '#ff8fa8'], [-3.9, -2.25, 0.4, '#c79bff'], [0.2, -7.3, 0.55, '#fff'], [4.6, -7.4, 0.5, '#ff8fa8']].entries())
-    G.push(foliage([[x, k * 0.6, z, k], [x + k * 0.8, k * 0.5, z + 0.05, k * 0.75], [x - k * 0.8, k * 0.5, z, k * 0.72]], { ...(i % 2 ? green : deep), leaves: 260, size: 0.075, sway: 0.4, seed: 20 + i, tint: [t, 0.2] }));
-  // גבעות רחוקות
-  G.push(fuse([[-16, 11, '#8fc27a'], [2, 14, '#9acca0'], [19, 12, '#86b985'], [-32, 14, '#a5cfae'], [36, 14, '#a5cfae']].map(([x, r, c]) => ({ g: ball(r, 24, 12), c, p: [x, -r * 0.62, -40], s: [1.7, 1, 1] })), { sway: true }));
-  root.add(...G.map(g => { const e = mesh(g, windy); g.computeBoundingSphere(); e.castShadow = g.boundingSphere.center.z > -6; return e; }));
+  const G = [];
+  tree(G, -2.75, -3.6, 2.1, 1.25, 1, { ...GREEN, tint: ['#ffd33a', 0.07] });          // עץ לימון, כמובן
+  tree(G, 4.9, -4.6, 1.9, 1.1, 2, { ...DEEP, leaves: 1000 });
+  tree(G, -6.6, -6.5, 2.1, 1.3, 3, { ...DEEP, leaves: 700 }); tree(G, -1.9, -13.5, 2.6, 1.7, 4, { ...DEEP, leaves: 700 }); tree(G, 6, -13, 2.6, 1.6, 5, { ...GREEN, leaves: 700 });
+  for (const [i, [x, z, k, t]] of [[-1.0, -2.25, 0.36, '#ff8fa8'], [-0.2, -2.35, 0.3, '#ffffff'], [0.6, -2.25, 0.36, '#ff6f7d'], [1.5, -2.3, 0.33, '#ffd34d'], [4.3, -2.25, 0.4, '#ff8fa8'], [-3.9, -2.25, 0.4, '#c79bff'], [0.2, -7.3, 0.55, '#fff'], [4.6, -7.4, 0.5, '#ff8fa8']].entries()) bush(G, x, z, k, t, 20 + i, i % 2 ? GREEN : DEEP);
+  hills(G, [[-16, 11, '#8fc27a'], [2, 14, '#9acca0'], [19, 12, '#86b985'], [-32, 14, '#a5cfae'], [36, 14, '#a5cfae']]);
+  plant(root, G);
+  grass(root, 5200, R, () => { const near = R() < 0.6, x = (R() - 0.5) * (near ? 9 : 16), z = near ? -1.22 - R() * 1.8 : -3 - R() ** 1.4 * 6; return x > 2.6 && x < 3.6 && z < -1.8 ? null : [x, z]; });
+  return { root, tick() {} };
+}
 
-  /* דשא: אלפי להבים, משולש לכל אחד */
-  const pos = [], nor = [], col = [], sw = [], a = new T.Color('#5a9632'), b = new T.Color('#b5dc62'), c = new T.Color();
-  for (let i = 0; i < 5200; i++) {
-    const near = R() < 0.6, x = (R() - 0.5) * (near ? 9 : 16), z = near ? -1.22 - R() * 1.8 : -3 - R() ** 1.4 * 6, h = 0.07 + R() * 0.13, w = 0.014 + R() * 0.012, q = R() * 6, k = R() * 0.4;
-    if (x > 2.6 && x < 3.6 && z < -1.8) continue;
-    const dx = Math.cos(q) * w, dz = Math.sin(q) * w, l = (R() - 0.5) * 0.08;
-    pos.push(x - dx, -0.02, z - dz, x + dx, -0.02, z + dz, x + l, h, z + l); nor.push(0, 1, 0, 0, 1, 0, 0, 1, 0); sw.push(0, 0, 0.8);
-    c.lerpColors(a, b, k); col.push(c.r, c.g, c.b, c.r, c.g, c.b); c.lerpColors(a, b, k + 0.6); col.push(c.r, c.g, c.b);
-  }
-  const blades = new T.BufferGeometry();
-  for (const [n, v, s] of [['position', pos, 3], ['normal', nor, 3], ['color', col, 3], ['sway', sw, 1]]) blades.setAttribute(n, new T.Float32BufferAttribute(v, s));
-  const lawn = mesh(blades, windy); lawn.castShadow = false; root.add(lawn);
-
-  /* עננים, פרפרים ועשן מהארובה */
-  const puff = new T.MeshStandardMaterial({ color: '#fff', roughness: 1, emissive: '#cfe3f2', emissiveIntensity: 0.55, fog: false });
+/* ---------- עננים ופרפרים, לכל מקום פתוח ---------- */
+export function air() {
+  const root = new T.Group();
   const clouds = [[-9, 10.5, 1.2], [6, 13, 1.5], [-20, 15, 1.8], [22, 11, 1.4], [-1, 17.5, 1.1]].map(([x, y, k], i) => {
     const q = rng(40 + i), e = new T.Mesh(fuse(Array.from({ length: 7 }, (_, j) => ({ g: ball(1 - Math.abs(j - 3) * 0.17, 14, 10), c: '#fff', p: [(j - 3) * 0.75, q() * 0.35, (q() - 0.5) * 0.8], s: [1, 0.72, 1] }))), puff);
     e.position.set(x, y, -34); e.scale.setScalar(k); root.add(e); return e;
@@ -132,7 +151,7 @@ export function street() {
   const flies = [['#ff9f43', 0], ['#7ab8ff', 3]].map(([color, o]) => { const g = new T.Group(), m = new T.MeshStandardMaterial({ color, side: T.DoubleSide, roughness: 0.7 }), l = [1, -1].map(s => { const w = new T.Mesh(new T.ShapeGeometry(wing), m); w.scale.x = s; w.rotation.x = -Math.PI / 2; const h = new T.Group(); h.add(w); g.add(h); return h; }); root.add(g); return { g, l, o }; });
 
   return {
-    root, panes, puff,
+    root,
     tick(dt) {
       for (const [i, e] of clouds.entries()) { e.position.x += dt * (0.14 + i * 0.03); if (e.position.x > 30) e.position.x = -30; }
       const t = clock.value;

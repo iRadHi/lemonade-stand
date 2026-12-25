@@ -13,8 +13,8 @@ function rollWeather(rnd) {
 export function newSeason(rnd = Math.random) {
   const shift = () => Math.floor(rnd() * 3) - 1;
   const s = {
-    // הטעם האהוב בכל מקום משתנה בכל עונה. notes: מה הכי הצליח עד עכשיו
-    tastes: Object.fromEntries(PLACES.map(L => [L.id, { lemon: L.lemon + shift(), sugar: L.sugar + shift() }])), notes: {}, ad: null, cheap: 0, event: null,
+    // הטעם האהוב בכל מקום נקבע בתחילת העונה ולא משתנה עד סופה. learned: מה כבר גילינו עליו
+    tastes: Object.fromEntries(PLACES.map(L => [L.id, { lemon: L.lemon + shift(), sugar: L.sugar + shift() }])), learned: {}, ad: null, cheap: 0, event: null,
     day: 0, phase: 'morning', cash: START.cash, rep: START.rep, up: {}, grandma: false, report: null,
     plan: { place: 0, lemon: 5, sugar: 4, ice: 2, cups: 30, price: 4, ad: null },
     want: 30      // כמה כוסות השחקן ביקש. ביום עני מכינים פחות, וכשיש כסף חוזרים לכמות הזו
@@ -47,6 +47,11 @@ export const tasteOf = (s, place) => s.tastes?.[place.id] || place;     // בש�
 export const weatherAt = (place, w) => place.indoor || w;
 export const unitCost = (p, s) => ((p.lemon * (isEvent(s, 'lemons') ? EVENT.lemon : 1) + p.sugar) / 8 + 0.2 + p.ice * 0.1) * (s.cheap ? EVENT.dealCut : 1);
 export const adCost = s => (s.plan.ad && !s.ad ? ADS[s.plan.ad].price : 0);
+// ההמלצה למקום ולמזג אוויר. לפני ניסיון: מה שידוע על המקום, בערך. אחרי יום אחד: לפי מה שהלקוחות אמרו
+export function advice(s, place, w) {
+  const know = s.learned?.[place.id];
+  return { lemon: (know || place).lemon, sugar: (know || place).sugar, ice: idealIce(weatherAt(place, w).temp), sure: !!know };
+}
 export const canAdvertise = (s, id) => !s.ad && s.cash >= ADS[id].price + PLACES[s.plan.place].rent;
 export const ordered = s => (isEvent(s, 'order') && s.event.yes ? s.event.cups : 0);
 
@@ -73,7 +78,7 @@ export const staff = s => Math.min(s.plan.staff ?? level(s, 'helper'), level(s, 
 export const wages = s => staff(s) * WAGE;
 export const fullCapacity = s => Object.keys(UPGRADES).reduce((n, id) => n + level(s, id) * (UPGRADES[id].cups || 0), BASE_CAPACITY);
 export const capacity = s => fullCapacity(s) - (level(s, 'helper') - staff(s)) * UPGRADES.helper.cups;
-export const placeOpen = (s, i) => s.rep >= PLACES[i].rep && (i === 0 || s.cash >= PLACES[i].rent + 20);
+export const placeOpen = (s, i) => (i === 0 || s.cash >= PLACES[i].rent + 20);
 export const maxCups = s => clamp(Math.floor((s.cash - PLACES[s.plan.place].rent - adCost(s) - wages(s)) / unitCost(s.plan, s)), 0, capacity(s));
 
 // שומר שהתוכנית תהיה אפשרית: מיקום פתוח, ערכים בטווח, ולא יותר כוסות ממה שיש כסף וזמן להכין
@@ -110,7 +115,8 @@ export function openDay(s, rnd = Math.random) {
   if (ad) s.ad = { id: p.ad, left: ADS[p.ad].days };
   // הזמנה מראש יוצאת ראשונה, ומה שנשאר נמכר בדוכן
   const order = ordered(s), orderFail = order > made, given = orderFail ? 0 : order, orderPay = given ? s.event.pay : 0, stock = made - given;
-  const say = complaint(diff), customers = [], count = { sold: 0, pricey: 0, soldout: 0, queue: 0 };
+  // הלקוחות מתחלקים בין כל מה שלא מדויק, לא רק הבעיה הגדולה
+  const say = complaint(diff), says = Object.keys(diff).filter(k => diff[k]).map(k => k + (diff[k] > 0 ? 'High' : 'Low')), customers = [], count = { sold: 0, pricey: 0, soldout: 0, queue: 0 };
   let satisfaction = 0;
   for (let i = interested(s, place, w); i > 0; i--) {
     const noise = (rnd() + rnd() + rnd() + rnd() - 2) * 2.04;
@@ -122,7 +128,7 @@ export function openDay(s, rnd = Math.random) {
     else if (result !== 'pricey') sat = s.up.music ? 45 : 25;
     if (sat !== null) satisfaction += sat;
     count[result]++;
-    customers.push({ result, sat, say: result === 'sold' ? say : result });
+    customers.push({ result, sat, say: result === 'sold' ? (says.length ? says[count.sold % says.length] : 'perfect') : result });
   }
   const wanted = customers.length - count.pricey, left = stock - count.sold;
   const income = count.sold * p.price, refund = Math.round(left * unit * (s.up.cooler ? 0.85 : 0.7));
@@ -130,16 +136,15 @@ export function openDay(s, rnd = Math.random) {
   if (wanted) s.rep += (satisfaction / wanted - s.rep) * 0.25;
   const critic = isEvent(s, 'critic') && made ? (taste >= 85 ? EVENT.critic : taste < 60 ? -EVENT.critic : 0) : 0;
   s.rep = clamp(s.rep + critic - (orderFail ? EVENT.fail : 0), 0, 100);
-  // פנקס: המתכון שהכי הצליח במקום הזה, בלי להתחשב בקרח
-  const near = 100 - 16 * (Math.abs(diff.lemon) + Math.abs(diff.sugar)), notes = s.notes ||= {};
-  if (count.sold && !(notes[place.id]?.near >= near)) notes[place.id] = { lemon: p.lemon, sugar: p.sugar, near };
+  // כל מי ששתה מספר בדיוק מה חסר ומה מיותר, ולכן אחרי יום אחד ההמלצה למקום מדויקת
+  if (count.sold) (s.learned ||= {})[place.id] = { lemon: love.lemon, sugar: love.sugar };
   if (s.ad && !--s.ad.left) s.ad = null;
   if (s.cheap) s.cheap--;
   let gift = 0;
   if (s.cash < GRANDMA.below && !s.grandma && s.day < DAYS) { gift = GRANDMA.gift; s.cash += gift; s.grandma = true; }
   s.report = {
     ...count, visitors: customers.length, made, left, income, cost, rent: place.rent, refund, gift, before, ad, wage, given, orderPay, orderFail, critic, event: s.event?.id || null,
-    profit: income + orderPay + refund - cost - place.rent - ad - wage, repBefore, repAfter: s.rep, taste, say
+    profit: income + orderPay + refund - cost - place.rent - ad - wage, repBefore, repAfter: s.rep, taste, say, diff
   };
   s.report.hint = hint(s.report);
   s.phase = 'evening';

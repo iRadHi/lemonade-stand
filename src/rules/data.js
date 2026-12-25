@@ -17,11 +17,11 @@ export const SKIES = {
 };
 
 export const PLACES = [
-  { id: 'home', icon: '🏡', name: 'השכונה', rep: 0, rent: 0, crowd: 36, pays: 4.2, lemon: 5, sugar: 5 },
-  { id: 'park', icon: '🌳', name: 'הפארק', rep: 55, rent: 25, crowd: 65, pays: 5.2, lemon: 4, sugar: 6 },
-  { id: 'beach', icon: '🏖️', name: 'החוף', rep: 70, rent: 70, crowd: 100, pays: 6.5, lemon: 5, sugar: 4 },
+  { id: 'home', icon: '🏡', name: 'השכונה', rent: 0, crowd: 36, pays: 4.2, lemon: 5, sugar: 5 },
+  { id: 'park', icon: '🌳', name: 'הפארק', rent: 25, crowd: 65, pays: 5.2, lemon: 4, sugar: 6 },
+  { id: 'beach', icon: '🏖️', name: 'החוף', rent: 70, crowd: 100, pays: 6.5, lemon: 5, sugar: 4 },
   // indoor: ממוזג, מזג האוויר לא משפיע. picky: כמה חמור כל פספוס במתכון
-  { id: 'mall', icon: '🏬', name: 'הקניון', rep: 75, rent: 150, crowd: 130, pays: 7, lemon: 4, sugar: 5, indoor: { sky: 'sun', temp: 24 }, picky: 1.4 }
+  { id: 'mall', icon: '🏬', name: 'הקניון', rent: 150, crowd: 130, pays: 7, lemon: 4, sugar: 5, indoor: { sky: 'sun', temp: 24 }, picky: 1.4 }
 ];
 
 export const ADS = {

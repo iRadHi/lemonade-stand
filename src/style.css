@@ -22,7 +22,7 @@ header { position: absolute; inset: 0 0 auto; z-index: 3; max-width: 520px; marg
 
 /* ---------- העולם ---------- */
 .world { flex: 1 0 0; min-height: 130px; position: relative; overflow: hidden; background: #bfe4f7; }
-.w-view { position: absolute; inset: 0; } .w-view canvas { display: block; width: 100%; height: 100%; }
+.w-view { position: absolute; inset: 0; transition: opacity .2s; } .w-view canvas { display: block; width: 100%; height: 100%; }
 .w-view::after { content: ''; position: absolute; inset: 0; background: radial-gradient(120% 95% at 50% 42%, #0000 62%, #3b1f0838); pointer-events: none; }
 .w-people { position: absolute; inset: 0; direction: ltr; }
 .w-man { position: absolute; left: 0; top: 0; width: 76px; margin-left: -38px; padding: 0; background: none; }
@@ -58,7 +58,10 @@ header { position: absolute; inset: 0 0 auto; z-index: 3; max-width: 520px; marg
 .m-staff { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 14px; background: #fff; border: 2px solid var(--line); font-weight: 600; font-size: 14px; } .m-staff span { flex: 1; } .m-staff small { display: block; } .m-staff button { width: 44px; height: 40px; border-radius: 12px; background: var(--lemon); font-size: 22px; font-weight: 700; } .m-staff output { min-width: 20px; text-align: center; font-size: 20px; font-weight: 800; }
 .m-order { padding: 7px 12px; border-radius: 12px; background: #d8f0dd; color: #22653d; font-weight: 650; font-size: 14px; } .m-order.bad { background: #ffe3dc; color: var(--red); } .e-icon { font-size: 62px; line-height: 1.1; }
 
+.m-tip { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 12px; padding-inline: 12px 8px; border-radius: 14px; background: #fff1c2; } .m-tip.sure { background: #d8f0dd; } .m-tip span { flex: 1; } .m-tip small { display: block; } .m-tip button { background: #fff; font-weight: 800; white-space: nowrap; } .m-tip button:disabled { opacity: 1; background: none; color: #22653d; }
+
 /* ---------- ערב ---------- */
+.n-taste { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; } .n-taste span { padding: 6px 4px; border-radius: 12px; background: #ff7d6b30; text-align: center; font-size: 13px; color: #ddd5f5; } .n-taste b { display: block; font-size: 14px; color: #ffb3a6; } .n-taste .ok { background: #5fd38a2e; } .n-taste .ok b { color: #8ce8a6; }
 .night { --gold: #ffd45c; background: linear-gradient(#3d3568, #2a2550); color: #fff6e4; gap: 12px; }
 .night small { color: #c9c0ea; } .night .plus { color: #8ce8a6; } .night .minus { color: #ff9d8c; } .night h3 { font-size: 15px; font-weight: 600; margin-bottom: 6px; }
 .n-top { display: flex; justify-content: space-between; font-weight: 650; color: #d9d1f5; }
