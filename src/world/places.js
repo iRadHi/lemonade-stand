@@ -73,6 +73,19 @@ export function park() {
 }
 
 /* ---------- החוף ---------- */
+// דקלים: גזע מכופף וכפות שמתנדנדות
+export const palm = (x, z, h, lean, seed) => {
+  const q = rng(seed), parts = [], n = 9; let px = x, py = 0;
+  for (let i = 0; i < n; i++) { const u = i / n, a = lean * (0.3 + u); parts.push({ g: rod(0.12 - u * 0.03, 0.14 - u * 0.03, h / n + 0.04, 9), c: i % 2 ? '#a9794a' : '#b98a58', p: [px, py + h / n / 2, z], r: [0, 0, -a], sway: u * 0.35 }); px += Math.sin(a) * h / n; py += Math.cos(a) * h / n; }
+  for (let i = 0; i < 3; i++) parts.push({ g: ball(0.11), c: '#7b4f2c', p: [px + Math.sin(i * 2.1) * 0.13, py - 0.06, z + Math.cos(i * 2.1) * 0.13], sway: 0.4 });
+  for (let i = 0; i < 11; i++) {
+    const g = new T.PlaneGeometry(0.5, 1.9, 2, 7), p = g.attributes.position, up = 0.35 + q() * 0.35;
+    for (let j = 0; j < p.count; j++) { const u = (p.getY(j) + 0.95) / 1.9, w = p.getX(j) * Math.sin(Math.min(1, u * 1.15 + 0.08) * Math.PI) * 1.05; p.setXYZ(j, w, Math.sin(u * 1.9 + 0.1) * up - u * u * 1.0 - Math.abs(w) * 0.6, u * 1.75); }
+    g.computeVertexNormals(); const a = i / 11 * Math.PI * 2 + q() * 0.3, col = new T.Color().lerpColors(new T.Color('#3f8f3a'), new T.Color('#9ccf4e'), q());
+    parts.push({ g, c: (v, c) => c.copy(col).multiplyScalar(0.8 + 0.3 * smooth(py - 0.6, py + 0.4, v.y)), p: [px, py, z], r: [0, a, 0], sway: 1.1 });
+  }
+  return fuse(parts, { sway: true });
+};
 export function beach() {
   const root = new T.Group(), { R, P, add, tone } = maker(202), G = [];
   const sand = (rx, ry) => canvas(512, 512, (x, w, h) => { x.fillStyle = '#f3dcaa'; x.fillRect(0, 0, w, h); speckle(x, w, h, ['#dcbd83', '#fff3d6', '#c9a56b', '#ead09b'], 9000, 31, 4); x.strokeStyle = '#d9ba8055'; x.lineWidth = 5; for (let i = 0; i < 9; i++) { x.beginPath(); for (let j = 0; j <= w; j += 16) x.lineTo(j, i * 58 + 20 + Math.sin(j / w * Math.PI * 4 + i) * 9); x.stroke(); } }, [rx, ry]);
@@ -104,19 +117,6 @@ export function beach() {
   for (let i = 0; i < 9; i++) add(ball(0.05, 7, 5), ['#ffd9cc', '#fff3e6', '#ffc0b0'][i % 3], [(R() - 0.5) * 9, 0, -1.6 - R() * 5], [0, R() * 3, 0], [1, 0.45, 0.8]);
   root.add(mesh(fuse(P, { ao: 0.15 }), solid));
 
-  // דקלים: גזע מכופף וכפות שמתנדנדות
-  const palm = (x, z, h, lean, seed) => {
-    const q = rng(seed), parts = [], n = 9; let px = x, py = 0;
-    for (let i = 0; i < n; i++) { const u = i / n, a = lean * (0.3 + u); parts.push({ g: rod(0.12 - u * 0.03, 0.14 - u * 0.03, h / n + 0.04, 9), c: i % 2 ? '#a9794a' : '#b98a58', p: [px, py + h / n / 2, z], r: [0, 0, -a], sway: u * 0.35 }); px += Math.sin(a) * h / n; py += Math.cos(a) * h / n; }
-    for (let i = 0; i < 3; i++) parts.push({ g: ball(0.11), c: '#7b4f2c', p: [px + Math.sin(i * 2.1) * 0.13, py - 0.06, z + Math.cos(i * 2.1) * 0.13], sway: 0.4 });
-    for (let i = 0; i < 11; i++) {
-      const g = new T.PlaneGeometry(0.5, 1.9, 2, 7), p = g.attributes.position, up = 0.35 + q() * 0.35;
-      for (let j = 0; j < p.count; j++) { const u = (p.getY(j) + 0.95) / 1.9, w = p.getX(j) * Math.sin(Math.min(1, u * 1.15 + 0.08) * Math.PI) * 1.05; p.setXYZ(j, w, Math.sin(u * 1.9 + 0.1) * up - u * u * 1.0 - Math.abs(w) * 0.6, u * 1.75); }
-      g.computeVertexNormals(); const a = i / 11 * Math.PI * 2 + q() * 0.3, col = new T.Color().lerpColors(new T.Color('#3f8f3a'), new T.Color('#9ccf4e'), q());
-      parts.push({ g, c: (v, c) => c.copy(col).multiplyScalar(0.8 + 0.3 * smooth(py - 0.6, py + 0.4, v.y)), p: [px, py, z], r: [0, a, 0], sway: 1.1 });
-    }
-    return fuse(parts, { sway: true });
-  };
   G.push(palm(-3.7, -2.3, 3.5, 0.22, 71), palm(4.1, -2.8, 3.9, -0.16, 72), palm(7.2, -5.2, 4.2, -0.2, 73), palm(-8, -4.6, 4.2, 0.2, 74));
   G.push(fuse([[-20, 6, '#8fb6a0'], [24, 7, '#97bcb0']].map(([x, r, c]) => ({ g: ball(r, 24, 12), c, p: [x, -r * 0.55, -50], s: [2, 0.8, 1] })), { sway: true }));
   plant(root, G);

@@ -23,7 +23,7 @@ export const BOTS = {
       if (r.hint === 'good') mem.price++;
     }
     mem.cups = Math.max(10, Math.min(mem.cups, E.capacity(s)));
-    return { place, price: Math.max(2, mem.price), cups: Math.round(mem.cups * (f.sky === 'rain' ? 0.5 : 1)), lemon: L.lemon, sugar: L.sugar, ice: L.ice };
+    return { place, price: Math.max(2, Math.min(mem.price, s.rival || 99)), cups: Math.round(mem.cups * (f.sky === 'rain' ? 0.5 : 1)), lemon: L.lemon, sugar: L.sugar, ice: L.ice };
   },
   best(s) {
     shop(s, ['juicer', 'sign', 'helper', 'stand', 'cooler'], 60);
@@ -35,7 +35,7 @@ export const BOTS = {
       for (const ad of [null, ...Object.keys(ADS)]) if (!ad || (!s.ad && s.cash > ADS[ad].price + L.rent + 120))
       for (let price = 2; price <= 12; price++) {
         const z = (L.pays + (w.temp - 26) * 0.12 + (s.rep - 50) * 0.04 - price) / 1.2;
-        const q = Math.min(E.interested(s, L, f, s.ad?.id || ad) / (1 + Math.exp(-1.7 * z)), E.capacity(s) - own), v = q * (price - E.unitCost({ ...t, ice: 2 }, s)) - L.rent - (ad ? ADS[ad].price / ADS[ad].days : 0);
+        const q = Math.min(E.interested(s, L, f, s.ad?.id || ad, price) / (1 + Math.exp(-1.7 * z)), E.capacity(s) - own), v = q * (price - E.unitCost({ ...t, ice: 2 }, s)) - L.rent - (ad ? ADS[ad].price / ADS[ad].days : 0);
         if (!b || v > b.v) b = { v, place: i, price, ad, cups: Math.ceil(q * 1.1) + own, lemon: t.lemon, sugar: t.sugar, ice: E.idealIce(w.temp) };
       }
     });
@@ -57,11 +57,11 @@ export function stats(bot, n = 3000, opt = {}, goals = [400, 900, 3000]) {
 }
 
 // רשת שלמה. how: hands השחקן נכנס לכל דוכן, junior / senior: השחקן מנהל רק את האחרון שפתח
-export function chain(bot, how, days, rnd, start = 'home') {
+export function chain(bot, how, days, rnd, start = 'home', towns = ['home', 'haifa']) {
   const n = C.newNet(), log = { star: {}, open: {}, month: [], cash: {} };
   C.openStand(n, start, rnd);
   for (;;) {
-    for (const id of ['home', 'haifa']) if (!n.stands[id] && n.cash > C.setup(n) * 1.6 && C.openStand(n, id, rnd)) log.open[id] = n.day;
+    for (const id of towns) if (!n.stands[id] && n.cash > C.setup(n) * 1.6 && C.openStand(n, id, rnd)) log.open[id] = n.day;
     const all = C.ids(n), mine = how === 'hands' ? all : [all.find(id => id !== start) || start];
     all.forEach(id => { n.stands[id].boss = mine.includes(id) ? null : { id: how, budget: BUDGETS[3] }; });
     for (const id of mine) {
@@ -87,12 +87,12 @@ export function chainStats(bot, how, days = 90, runs = 150, start) {
   return { star: Object.fromEntries(['home1', 'home2', 'home3', 'haifa1', 'haifa2', 'haifa3'].map(k => [k, mid(all.map(l => l.star[k]))])), got: Math.round(all.filter(l => l.star.home3 && l.star.haifa3).length / runs * 100), open: mid(all.map(l => l.open[start === 'haifa' ? 'home' : 'haifa'])), month: all[0].month.map((_, i) => mid(all.map(l => l.month[i]))), cash: Object.fromEntries(Object.keys(all[0].cash).map(d => [d, mid(all.map(l => l.cash[d]))])) };
 }
 // רווח ממוצע ליום של דוכן בשל: שחקן מול מנהל, באותם שדרוגים ובאותו מקום
-export function mature(who, up, place, runs = 150) {
+export function mature(who, up, place, runs = 150, city = 'home') {
   const rnd = seeded(5); let sum = 0, days = 0;
   for (let i = 0; i < runs; i++) {
-    const n = C.newNet(); n.cash = 5000; C.openStand(n, 'home', rnd); const s = n.stands.home; s.up = { ...up }; s.rep = 65; s.plan.place = place;
+    const n = C.newNet(); n.cash = 5000; C.openStand(n, city, rnd); const s = n.stands[city]; s.up = { ...up }; s.rep = 65; s.plan.place = place;
     for (let d = 0; d < 20; d++) {
-      if (who in BOTS) { C.enter(n, 'home'); s.short = true; Object.assign(s.plan, BOTS[who](s, rnd)); E.fitPlan(s); s.ready = true; } else s.boss = { id: who, budget: 0 };
+      if (who in BOTS) { C.enter(n, city); s.short = true; Object.assign(s.plan, BOTS[who](s, rnd)); E.fitPlan(s); s.ready = true; } else s.boss = { id: who, budget: 0 };
       C.openDay(n, rnd); if (s.report) { s.full = s.report.queue > 0; s.last = { place: s.plan.place, hint: s.report.hint }; } sum += n.report.sum; days++; C.nextDay(n, rnd);
     }
   }

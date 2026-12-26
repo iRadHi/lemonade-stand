@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as C from '../src/rules/chain.js';
 import * as E from '../src/rules/economy.js';
-import { BOSSES, LOAN, LOG, MONTH, PERKS, SETUP } from '../src/rules/data.js';
+import { BOSSES, CITIES, LOAN, LOG, MONTH, PERKS, SETUP } from '../src/rules/data.js';
 import { seeded } from './rnd.js';
 import { chainStats, mature } from './sim.js';
 
@@ -10,10 +10,9 @@ const net = (cash = 60, cities = ['home'], seed = 1) => { const n = C.newNet(); 
 const plan = (n, id, p = {}) => { const s = C.enter(n, id); Object.assign(s.plan, p); if (p.cups !== undefined) s.want = p.cups; E.refit(s); s.ready = true; return s; };
 
 test('כל עיר בנויה פתוחה מההתחלה, הדוכן הראשון חינם והבא עולה כסף', () => {
-  for (const id of ['home', 'haifa']) { const n = C.newNet(); assert.ok(C.openStand(n, id, seeded(1))); assert.equal(n.cash, 60); assert.deepEqual(C.ids(n), [id]); }
+  for (const { id } of CITIES) { const n = C.newNet(); assert.ok(C.openStand(n, id, seeded(1))); assert.equal(n.cash, 60); assert.deepEqual(C.ids(n), [id]); }
   const n = net(SETUP[1] + 20); assert.ok(C.openStand(n, 'haifa', seeded(1))); assert.equal(n.cash, 20);
   const poor = net(SETUP[1]); assert.ok(!C.openStand(poor, 'haifa', seeded(1))); assert.equal(poor.cash, SETUP[1]);
-  assert.ok(!C.openStand(C.newNet(), 'eilat', seeded(1)));
 });
 test('עיר שכבר יש בה דוכן לא מתחילה מחדש', () => { const n = net(9999), s = n.stands.home; assert.ok(!C.openStand(n, 'home', seeded(1))); assert.equal(n.stands.home, s); });
 test('קופה אחת: מה שתוכנן בדוכן אחד לא פנוי לאחר', () => {
@@ -116,4 +115,22 @@ test('איזון: מנהל משתלם בכל גודל של דוכן, מנוסה 
 });
 test('איזון: דוכן שני בשבועיים הראשונים, וכל הכוכבים לוקחים יותר מחודש', () => {
   const s = chainStats('learner', 'junior', 90, 40); assert.ok(s.open <= 14, JSON.stringify(s)); assert.ok(Math.max(s.star.home3, s.star.haifa3) > MONTH, JSON.stringify(s)); assert.ok(s.got > 45, JSON.stringify(s));
+});
+test('אילת: אף פעם לא יורד גשם, והקרח עולה פי 3', () => {
+  const rnd = seeded(8), s = E.newStand(rnd, { city: 'eilat' }), home = E.newStand(rnd);
+  assert.ok(Math.abs(E.basePrices(s).ice - E.basePrices(home).ice * 3) < 1e-9); assert.equal(E.basePrices(s).lemon, E.basePrices(home).lemon);
+  for (let i = 0; i < 300; i++) { E.nextDay(s, rnd); assert.ok(['sun', 'heat'].includes(s.weather.sky)); assert.ok(['sun', 'heat'].includes(s.forecast.sky)); }
+});
+test('ירושלים: אותה טעות במתכון עולה יותר מאשר בעיר הבית', () => {
+  const taste = city => { const s = E.newStand(seeded(3), { city }), t = E.tasteOf(s, E.places(s)[0]); Object.assign(s.plan, { lemon: t.lemon + 1, sugar: t.sugar, ice: E.idealIce(s.weather.temp) }); E.openDay(s, seeded(1)); return s.report.taste; };
+  assert.ok(taste('jerusalem') < taste('home'));
+});
+test('תל אביב: מי שיקר מהדוכן ממול מאבד לקוחות, ומחיר שווה לא', () => {
+  const s = E.newStand(seeded(3), { city: 'telaviv' }), L = E.places(s)[0], count = price => E.interested(s, L, s.weather, null, price);
+  assert.ok(s.rival >= 5 && s.rival <= 8); assert.equal(count(s.rival), count(2)); assert.ok(count(s.rival + 1) < count(s.rival) * 0.6);
+  s.plan.price = s.rival + 1; E.openDay(s, seeded(1)); assert.equal(s.report.lost, s.rival);
+  assert.equal(E.newStand(seeded(3)).rival, undefined);
+});
+test('בכל עיר יש ארבעה מקומות, הראשון חינם, וגם מנהל מתחיל מרוויח בה', () => {
+  for (const c of CITIES) { assert.equal(c.places.length, 4); assert.equal(c.places[0].rent, 0); assert.equal(new Set(c.places.map(p => p.id)).size, 4); assert.ok(mature('junior', {}, 0, 25, c.id) > 30, c.id); }
 });

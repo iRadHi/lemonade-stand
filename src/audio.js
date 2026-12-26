@@ -63,15 +63,15 @@ function beat() {
   if (ac.state !== 'running') return;
   const { place, sky, night } = scene, t = ac.currentTime, dry = place !== 'mall', wet = dry && sky === 'rain';
   beds.wind.setTargetAtTime(dry ? 0.035 + 0.02 * Math.sin(t * 0.4) : 0.008, t, 0.8);
-  beds.sea.setTargetAtTime(place === 'beach' ? 0.05 + 0.1 * Math.max(0, Math.sin(t * 0.75)) ** 2 : 0, t, 0.5);
-  beds.crowd.setTargetAtTime(place === 'mall' ? 0.055 + 0.02 * Math.sin(t * 1.9) * Math.sin(t * 0.7) : 0, t, 0.6);
+  beds.sea.setTargetAtTime(place === 'beach' || place === 'reef' ? 0.05 + 0.1 * Math.max(0, Math.sin(t * 0.75)) ** 2 : 0, t, 0.5);
+  beds.crowd.setTargetAtTime((place === 'mall' ? 0.055 : place === 'gate' || place === 'boulevard' ? 0.02 : 0) * (1 + 0.36 * Math.sin(t * 1.9) * Math.sin(t * 0.7)), t, 0.6);
   beds.rain.setTargetAtTime(wet ? 0.055 : 0, t, 0.8);
   if ((wait -= 0.12) < 0) {
     wait = 2 + Math.random() * 4;
     if (!dry) { wait = 14; [784, 659, 523].forEach((f, i) => tone(f, i * 0.32, 0.8, { bus: amb, vol: 0.025 })); }
     else if (wet) { wait = 0.5 + Math.random(); tone(1400 + Math.random() * 900, 0, 0.05, { bus: amb, vol: 0.02, to: 700 }); }
     else if (night) { wait = 1.6 + Math.random() * 1.5; for (let i = 0; i < 5; i++) tone(4250, i * 0.055, 0.035, { bus: amb, vol: 0.012 }); }
-    else if (place === 'beach') { wait = 6 + Math.random() * 6; for (let i = 0; i < 3; i++) tone(1250, i * 0.28, 0.24, { type: 'triangle', bus: amb, vol: 0.02, to: 800 }); }
+    else if (place === 'beach' || place === 'reef') { wait = 6 + Math.random() * 6; for (let i = 0; i < 3; i++) tone(1250, i * 0.28, 0.24, { type: 'triangle', bus: amb, vol: 0.02, to: 800 }); }
     else { const [a, b] = pick(CHIRPS); for (let i = 0, n = 2 + Math.random() * 4; i < n; i++) tone(a, i * 0.13, 0.09, { bus: amb, vol: 0.022, to: b }); }
   }
   tune(t);
@@ -86,7 +86,7 @@ const LINE = [ // לחן מקורי: שמונה תיבות של שמיניות, 
 const hz = n => 261.63 * 2 ** (n / 12);
 function pluck(n, at, vol, len = 0.7) { tone(hz(n), at, len, { type: 'triangle', bus: mus, vol }); tone(hz(n + 12), at, len * 0.4, { bus: mus, vol: vol * 0.35 }); }
 function tune(now) {
-  const lazy = scene.night || scene.place === 'mall', half = 60 / (lazy ? 84 : 104) / 2, key = { home: 0, park: 2, beach: 5, mall: -2, carmel: 3 }[scene.place];
+  const lazy = scene.night || scene.place === 'mall', half = 60 / (lazy ? 84 : 104) / 2, key = { home: 0, park: 2, beach: 5, mall: -2, carmel: 3, gate: -3, reef: 4, boulevard: 1 }[scene.place];
   if (next < now) next = now + 0.05;
   for (; next < now + 0.3; next += half, step++) {
     const bar = (step >> 3) % 8, i = step % 8, c = CHORDS[bar], at = next - now + (i % 2 ? half * 0.14 : 0);

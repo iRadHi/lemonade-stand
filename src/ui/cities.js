@@ -7,7 +7,7 @@ import { screen, dialog, num } from './dom.js';
 
 export const city = id => CITIES.find(x => x.id === id);
 const starRow = n => `<span class="c-stars" role="img" aria-label="${n} כוכבים מתוך 3">${[0, 1, 2].map(i => `<i class="${i < n ? '' : 'off'}">⭐</i>`).join('')}</span>`;
-export const built = CITIES.filter(x => !x.soon).length * 3;
+export const built = CITIES.length * 3;
 export const netHud = (n, cash = n.cash) => `<span>🪙 <b>${num(cash)}</b> ₪</span><span>⭐ <b>${C.total(n)}</b>/${built}</span><span>📅 יום <b>${n.day}</b></span>`;
 
 // איפה כל עיר על המפה, באחוזים
@@ -31,6 +31,8 @@ const spot = (s, id) => { const L = E.places(s).find(x => x.id === id); return `
 // מה הדוכן עשה ביום אחד, לפי שורה ביומן
 export const did = (s, x) => ({ rest: '😴 המנהל לא פתח, היה צפוי הפסד', poor: '💸 סגור, לא היה כסף למנהל', closed: '💤 היה סגור' }[x.kind]
   || `${x.kind === 'boss' ? `${BOSSES[x.boss].icon} המנהל` : '🙋 אתם'}: ${spot(s, x.place)}<br>נמכרו ${x.sold} מתוך ${x.made} כוסות, ${x.price} ₪ לכוס`);
+// תל אביב: המחיר של הדוכן ממול
+export const rivalText = s => (s.rival ? `🥊 הדוכן ממול מוכר היום ב־${s.rival} ₪. אם תהיו יקרים ממנו, ${Math.round(E.cityOf(s).rival * 100)}% מהאנשים ילכו אליו` : '');
 const planText = (s, p) => `${E.places(s)[p.place].icon} ${E.places(s)[p.place].name}, ${p.cups} כוסות ב־${p.price} ₪`;
 function status(s, r) {
   return { self: () => `<b>✓ תכננתם:</b> ${planText(s, r.plan)}`, boss: () => `<b>${BOSSES[s.boss.id].icon} המנהל מתכנן:</b> ${planText(s, r.plan)}. צפוי להרוויח כ־${num(r.gain)} ₪`, rest: () => '<b>😴 המנהל לא פותח היום:</b> צפוי הפסד, אז הוא נח בלי שכר', poor: () => '<b>💸 סגור היום:</b> אין מספיק כסף למנהל', closed: () => '<b>💤 סגור היום,</b> אלא אם תתכננו או תבחרו מנהל' }[r.kind]();
@@ -97,6 +99,7 @@ export async function board(panel, hud, n, changed) {
       ${rows.map(r => { const s = n.stands[r.id], x = city(r.id), last = s.log?.[0];
         return `<section class="b-card"><div class="c-head"><h2>${x.icon} ${x.name}</h2>${starRow(C.starsIn(n, r.id))}</div>
         <p>${SKIES[s.forecast.sky].icon} ${s.forecast.temp}°${s.event ? ` · ${EVENTS[s.event.id].icon} ${EVENTS[s.event.id].name}` : ''}${last?.made !== undefined && last ? ` · אתמול ${signed(last.profit)}` : ''}</p>
+        ${s.rival ? `<p class="c-note">${rivalText(s)}</p>` : ''}
         <p class="c-state ${r.kind}">${status(s, r)}</p>
         <div class="row"><button class="${r.kind === 'self' ? 'soft' : 'enter'}" data-act="enter-${r.id}">${r.kind === 'self' ? 'לשנות תוכנית' : '🙋 לתכנן בעצמי'}</button>${r.kind === 'self' && s.boss ? `<button class="soft" data-act="give-${r.id}">${BOSSES[s.boss.id].icon} להחזיר למנהל</button>` : `<button class="soft" data-act="boss-${r.id}">${s.boss ? `${BOSSES[s.boss.id].icon} הוראות למנהל` : '🧢 לבחור מנהל'}</button>`}</div></section>`; }).join('')}
       <div class="c-day">${goButton(rows)}</div></div>`;
@@ -142,12 +145,12 @@ export async function map(panel, hud, n, changed) {
       const rows = C.lineup(n), row = id => rows.find(r => r.id === id), x = city(pick), s = n.stands[pick], r = row(pick);
       const goals = E.goals({ city: pick }), have = C.starsIn(n, pick), goal = goals[Math.min(have, 2)], price = C.setup(n);
       return `<div class="c-map">${TERRAIN}${CITIES.map(x => { const [l, t] = AT[x.id], s = n.stands[x.id], k = C.starsIn(n, x.id), r = row(x.id);
-        return `<button data-act="city-${x.id}" class="${x.soon ? 'locked' : s ? 'mine' : ''} ${x.id === pick ? 'on' : ''}" style="left:${l}%;top:${t}%" aria-pressed="${x.id === pick}" aria-label="${x.name}${x.soon ? ', בקרוב' : s ? ', יש לכם דוכן' : ''}"><i>${x.icon}</i><b>${x.name}</b>${k ? `<s aria-hidden="true">${'⭐'.repeat(k)}</s>` : ''}${r ? `<em class="${r.kind}">${SKIES[s.forecast.sky].icon}${s.event ? EVENTS[s.event.id].icon : ''} ${r.kind === 'boss' ? BOSSES[s.boss.id].icon : BADGE[r.kind]}</em>` : x.soon ? '<em class="closed">בקרוב</em>' : ''}</button>`; }).join('')}</div>
-      <div class="c-card"><div class="c-head"><h2>${x.icon} ${x.name}</h2>${x.soon ? '' : starRow(have)}</div>
+        return `<button data-act="city-${x.id}" class="${s ? 'mine' : ''} ${x.id === pick ? 'on' : ''}" style="left:${l}%;top:${t}%" aria-pressed="${x.id === pick}" aria-label="${x.name}${s ? ', יש לכם דוכן' : ''}"><i>${x.icon}</i><b>${x.name}</b>${k ? `<s aria-hidden="true">${'⭐'.repeat(k)}</s>` : ''}${r ? `<em class="${r.kind}">${SKIES[s.forecast.sky].icon}${s.event ? EVENTS[s.event.id].icon : ''} ${r.kind === 'boss' ? BOSSES[s.boss.id].icon : BADGE[r.kind]}</em>` : ''}</button>`; }).join('')}</div>
+      <div class="c-card"><div class="c-head"><h2>${x.icon} ${x.name}</h2>${starRow(have)}</div>
       ${s ? `<p>${SKIES[s.forecast.sky].icon} ${s.forecast.temp}°${s.event ? ` · ${EVENTS[s.event.id].icon} ${EVENTS[s.event.id].name}` : ''}</p><p class="c-state ${r.kind}">${status(s, r)}</p>
       <div class="c-goal"><small>${have < 3 ? `הרווח בעיר: ${num(s.earned)} מתוך ${num(goal)} ₪ לכוכב הבא` : `כל הכוכבים! הרווח בעיר: ${num(s.earned)} ₪`}</small><div class="n-bar gold"><i style="--to:${Math.min(1, Math.max(0, s.earned) / goal)}"></i></div></div>
       <div class="row"><button class="${r.kind === 'self' ? 'soft' : 'enter'}" data-act="enter">${r.kind === 'self' ? 'לשנות תוכנית' : '🍋 להיכנס לדוכן'}</button><button class="soft" data-act="boss">${s.boss ? `${BOSSES[s.boss.id].icon} הוראות למנהל` : '🧢 לבחור מנהל'}</button></div>`
-      : `<p>${x.info}</p>${x.soon ? '<p class="c-state closed">העיר הזו עוד בבנייה.</p>' : `<button class="enter" data-act="build" ${C.canOpen(n, pick) ? '' : 'disabled'}>${price ? `לפתוח דוכן, ${num(price)} ₪` : 'לפתוח כאן את הדוכן הראשון'}</button>${price && !C.canOpen(n, pick) ? `<p class="m-limit">צריך ${num(price + 20)} ₪ פנויים. עכשיו יש ${num(C.free(n))}.</p>` : ''}`}`}
+      : `<p>${x.info}</p><button class="enter" data-act="build" ${C.canOpen(n, pick) ? '' : 'disabled'}>${price ? `לפתוח דוכן, ${num(price)} ₪` : 'לפתוח כאן את הדוכן הראשון'}</button>${price && !C.canOpen(n, pick) ? `<p class="m-limit">צריך ${num(price + 20)} ₪ פנויים. עכשיו יש ${num(C.free(n))}.</p>` : ''}`}
       ${rows.length ? `<div class="c-day"><button class="net" data-act="net" aria-label="שיפורים והלוואה">🏙️<small>שיפורים</small></button>${rows.length > 1 ? '<button class="main" data-act="board">📋 ללוח הדוכנים</button>' : goButton(rows)}</div>` : ''}</div>`;
     }, act => { if (act.startsWith('city-')) { pick = act.slice(5); pop(4); return; } return act; });
     if (act === 'net') { await network(panel, n, save); continue; }

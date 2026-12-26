@@ -46,6 +46,7 @@ export function nextDay(s, rnd = Math.random) {
     s.weather = rollWeather(s, rnd);
     s.forecast = rnd() < truth(s) ? s.weather : rollWeather(s, rnd);
   }
+  if (cityOf(s).rival) s.rival = 5 + Math.floor(rnd() * 4);        // המחיר של הדוכן ממול היום
   s.plan.staff = level(s, 'helper');
   delete s.crew;
   s.event = rollEvent(s, rnd);
@@ -58,7 +59,7 @@ const isEvent = (s, id, place) => !!s.event && s.event.id === id && (!place || s
 export const tasteOf = (s, place) => s.tastes?.[place.id] || place;     // בשמירות ישנות אין טעמים משלהן
 export const weatherAt = (place, w) => place.indoor || w;
 // המחיר הרגיל של המצרכים, והמחיר היום
-export const basePrices = s => Object.fromEntries(Object.entries(PRICES).map(([k, v]) => [k, v * (1 - perk(s, 'supplier'))]));
+export const basePrices = s => Object.fromEntries(Object.entries(PRICES).map(([k, v]) => [k, v * (cityOf(s).costs?.[k] || 1) * (1 - perk(s, 'supplier'))]));
 export const prices = s => Object.fromEntries(Object.entries(basePrices(s)).map(([k, v]) => [k, v * (k === 'lemon' && isEvent(s, 'lemons') ? EVENT.lemon : 1) * (s.cheap ? EVENT.dealCut : 1)]));
 export const unitCost = (p, s) => { const c = prices(s); return (p.lemon * c.lemon + p.sugar * c.sugar) / 8 + c.cup + p.ice * c.ice; };
 // מה התייקר ומה הוזל מאז אתמול: [{ id, from, to }]
@@ -125,14 +126,15 @@ export function refit(s) {
   fitPlan(s);
 }
 
-export const interested = (s, place, sky, ad = s.ad?.id || s.plan.ad) => {
+export const pricier = (s, price) => !!s.rival && price > s.rival;      // יקרים מהדוכן ממול
+export const interested = (s, place, sky, ad = s.ad?.id || s.plan.ad, price = s.plan.price) => {
   const w = weatherAt(place, sky);
   return Math.round((place.crowd * SKIES[w.sky].crowd * (0.5 + (w.temp - 16) / 20) * (0.6 + 0.8 * s.rep / 100) * (s.up.sign ? 1.2 : 1) * (s.reach || 1) + (isEvent(s, 'bus', place) ? EVENT.bus : 0))
-    * (ad ? 1 + ADS[ad].boost : 1) * (isEvent(s, 'rival', place) ? EVENT.rival : 1));
+    * (ad ? 1 + ADS[ad].boost : 1) * (isEvent(s, 'rival', place) ? EVENT.rival : 1) * (pricier(s, price) ? 1 - cityOf(s).rival : 1));
 };
 
 // כמה צפוי למכור במחיר מסוים. 1.2: הפיזור של התקציב בין הלקוחות
-export const expected = (s, place, w, price, ad) => interested(s, place, w, ad) / (1 + Math.exp(-1.7 * (place.pays + level(s, 'stand') * STAND_PAYS + (w.temp - 26) * 0.12 + (s.rep - 50) * 0.04 - price) / 1.2));
+export const expected = (s, place, w, price, ad) => interested(s, place, w, ad, price) / (1 + Math.exp(-1.7 * (place.pays + level(s, 'stand') * STAND_PAYS + (w.temp - 26) * 0.12 + (s.rep - 50) * 0.04 - price) / 1.2));
 
 // מה הכי מפריע בטעם
 function complaint(d) {
@@ -178,7 +180,7 @@ export function openDay(s, rnd = Math.random) {
   if (s.ad && !--s.ad.left) s.ad = null;
   if (s.cheap) s.cheap--;
   s.report = {
-    ...count, visitors: customers.length, made, left, income, cost, rent: place.rent, refund, before, price: p.price, ad, wage, given, orderPay, orderFail, critic, event: s.event?.id || null,
+    ...count, visitors: customers.length, made, left, income, cost, rent: place.rent, refund, before, price: p.price, ad, wage, given, orderPay, orderFail, critic, event: s.event?.id || null, lost: pricier(s, p.price) ? s.rival : 0,
     profit: income + orderPay + refund - cost - place.rent - ad - wage, repBefore, repAfter: s.rep, taste, say, diff
   };
   s.report.hint = hint(s.report);

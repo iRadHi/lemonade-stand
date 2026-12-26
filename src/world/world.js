@@ -10,6 +10,7 @@ import { clock, clamp, mix, smooth, rng } from './kit.js';
 import { street, air, skyDome, sky, panes, puff } from './street.js';
 import { park, beach, mall } from './places.js';
 import { carmel } from './haifa.js';
+import { gate, reef, boulevard } from './cities.js';
 import { stand as makeStand, cup, CASH, SPOTS } from './stand.js';
 import { person } from './people.js';
 import { gear as makeGear, JUICER, SPEAKER } from './gear.js';
@@ -31,7 +32,7 @@ const HOURS = {
 };
 // בקניון אין שעה ואין מזג אוויר
 const INDOOR = { sun: [-3, 9, 6.5], color: '#fff3e0', power: 2.3, top: '#ffffff', low: '#f4e6d2', fill: 0.68, glow: '#000000', lamp: 0.35 };
-const BUILD = { home: street, park, beach, mall, carmel };
+const BUILD = { home: street, park, beach, mall, carmel, gate, reef, boulevard };
 // האור של ימים מעוננים, חמים וגשומים
 const SKY = { sun: { power: 1, tint: null, k: 0 }, heat: { power: 1.12, tint: '#ffd08a', k: 0.38 }, cloud: { power: 0.5, tint: '#c3d0d8', k: 0.62 }, rain: { power: 0.28, tint: '#8fa0ad', k: 0.8 } };
 

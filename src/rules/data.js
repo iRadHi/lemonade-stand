@@ -27,14 +27,19 @@ export const PLACES = [
   { id: 'mall', icon: '🏬', name: 'הקניון', rent: 150, crowd: 130, pays: 7, lemon: 4, sugar: 5, indoor: { sky: 'sun', temp: 24 }, picky: 1.4 }
 ];
 
-// goals: רווח מצטבר בעיר לכל כוכב. soon: עוד לא בנויה
+// goals: רווח מצטבר בעיר לכל כוכב.
 export const CITIES = [
   { id: 'home', icon: '🏡', name: 'עיר הבית', info: 'השכונה שבה הכול התחיל', truth: FORECAST_TRUTH, goals: [500, 3000, 12000], places: PLACES },
   { id: 'haifa', icon: '⛰️', name: 'חיפה', info: 'הרבה גשם, והתחזית טועה הרבה', truth: 0.6, goals: [400, 2400, 9500], chance: { sun: 0.33, cloud: 0.24, heat: 0.1, rain: 0.33 },
     places: [{ ...PLACES[0], id: 'carmel', icon: '⛰️', name: 'הכרמל' }, { ...PLACES[1], name: 'גן העיר' }, { ...PLACES[2], name: 'חוף הכרמל' }, PLACES[3]] },
-  { id: 'jerusalem', icon: '🕌', name: 'ירושלים', info: 'לקוחות בררנים שמשלמים יותר', soon: true },
-  { id: 'eilat', icon: '🐠', name: 'אילת', info: 'תמיד חם, והקרח יקר', soon: true },
-  { id: 'telaviv', icon: '🌆', name: 'תל אביב', info: 'קהל ענק, שכירות גבוהה ומתחרה קבוע', soon: true }
+  { id: 'jerusalem', icon: '🕌', name: 'ירושלים', info: 'לקוחות בררנים שמשלמים יותר. כל טעות במתכון עולה ביוקר', truth: 0.75, goals: [500, 3000, 12000], chance: { sun: 0.42, cloud: 0.3, heat: 0.1, rain: 0.18 },
+    places: [{ ...PLACES[0], id: 'gate', icon: '🏰', name: 'שער יפו', pays: 5, sugar: 6, picky: 1.6 }, { ...PLACES[1], name: 'גן סאקר', rent: 30, crowd: 60, pays: 6, lemon: 5, sugar: 5, picky: 1.6 }, { ...PLACES[0], name: 'המושבה', rent: 80, crowd: 90, pays: 7.3, lemon: 4, sugar: 4, picky: 1.6 }, { ...PLACES[3], rent: 160, crowd: 120, pays: 7.8, picky: 2 }] },
+  // costs: פי כמה עולה מצרך בעיר
+  { id: 'eilat', icon: '🐠', name: 'אילת', info: 'תמיד חם, אף פעם לא יורד גשם, והקרח עולה פי 3', truth: 0.9, goals: [500, 3000, 12000], chance: { sun: 0.6, cloud: 0, heat: 0.4, rain: 0 }, costs: { ice: 3 },
+    places: [{ ...PLACES[0], id: 'reef', icon: '🐬', name: 'הטיילת', crowd: 28, lemon: 6, sugar: 4 }, { ...PLACES[1], name: 'גן העיר', crowd: 50 }, { ...PLACES[2], name: 'חוף האלמוגים', crowd: 80, lemon: 5, sugar: 5 }, { ...PLACES[3], crowd: 115 }] },
+  // rival: איזה חלק מהאנשים הולך לדוכן ממול כשאתם יקרים ממנו
+  { id: 'telaviv', icon: '🌆', name: 'תל אביב', info: 'קהל ענק ושכירות גבוהה. הדוכן ממול מפרסם כל בוקר מחיר, ומי שיקר ממנו מאבד לקוחות', truth: FORECAST_TRUTH, goals: [700, 4000, 16000], chance: { sun: 0.5, cloud: 0.22, heat: 0.18, rain: 0.1 }, rival: 0.45,
+    places: [{ ...PLACES[0], id: 'boulevard', icon: '🌆', name: 'השדרה', crowd: 56, pays: 4.8 }, { ...PLACES[1], name: 'פארק הירקון', rent: 45, crowd: 100 }, { ...PLACES[2], name: 'חוף הים', rent: 110, crowd: 155 }, { ...PLACES[3], rent: 210, crowd: 190 }] }
 ];
 // מנהל לדוכן שלא נכנסים אליו. reach: כמה מהלקוחות הוא מצליח למשוך. slip: סיכוי לטעות במתכון
 export const BOSSES = {

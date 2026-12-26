@@ -11,7 +11,7 @@ export const total = n => ids(n).reduce((sum, id) => sum + starsIn(n, id), 0);
 /* ---------- דוכן חדש ---------- */
 export const setup = n => SETUP[ids(n).length];
 // אחרי דמי ההקמה צריך להישאר כסף למצרכים
-export const canOpen = (n, id) => n.phase === 'morning' && !n.stands[id] && !CITIES.find(c => c.id === id).soon && free(n, id) >= setup(n) + (setup(n) && 20);
+export const canOpen = (n, id) => n.phase === 'morning' && !n.stands[id] && free(n, id) >= setup(n) + (setup(n) && 20);
 export function openStand(n, id, rnd = Math.random) {
   if (!canOpen(n, id)) return false;
   n.cash -= setup(n);
