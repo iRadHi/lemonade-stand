@@ -4,7 +4,7 @@ import * as E from '../rules/economy.js';
 import { CITIES, SKIES, EVENTS, BOSSES, BUDGETS, PERKS, LOAN, MONTH, LOG, UPGRADES, ADS } from '../rules/data.js';
 import { pop, happy, coin } from '../audio.js';
 import { screen, dialog, num } from './dom.js';
-import { groveRow } from './grove.js';
+import { projectRows, isProject } from './projects.js';
 
 export const city = id => CITIES.find(x => x.id === id);
 const starRow = n => `<span class="c-stars" role="img" aria-label="${n} כוכבים מתוך 3">${[0, 1, 2].map(i => `<i class="${i < n ? '' : 'off'}">⭐</i>`).join('')}</span>`;
@@ -54,7 +54,7 @@ async function sure(n) {
   const idle = C.lineup(n).filter(r => r.kind === 'closed' || r.kind === 'poor'), many = idle.length > 1;
   return !idle.length || await dialog(`<h2>לפתוח את היום?</h2><p>${idle.map(r => city(r.id).name).join(', ')}: ${many ? 'הדוכנים סגורים' : 'הדוכן סגור'} היום ולא ${many ? 'ירוויחו' : 'ירוויח'} כלום.</p>`, ['פותחים', 'חזרה']) === 0;
 }
-const goButton = rows => { const open = rows.filter(r => r.plan); return `<button class="main" data-act="go" ${open.length || rows.some(r => r.kind === 'rest') ? '' : 'disabled'}>פותחים את היום<small>${open.length ? `${open.length} מתוך ${rows.length} דוכנים, מוציאים ${num(open.reduce((v, r) => v + r.out, 0))} ₪` : rows.some(r => r.kind === 'rest') ? 'כל הדוכנים נחים היום' : 'קודם נכנסים לדוכן'}</small></button>`; };
+const goButton = (n, rows) => { const open = rows.filter(r => r.plan); return `<button class="main" data-act="go" ${open.length || rows.some(r => r.kind === 'rest') ? '' : 'disabled'}>פותחים את היום<small>${open.length ? `${open.length} מתוך ${rows.length} דוכנים, מוציאים ${num(open.reduce((v, r) => v + r.out, C.truckOut(n)))} ₪` : rows.some(r => r.kind === 'rest') ? 'כל הדוכנים נחים היום' : 'קודם נכנסים לדוכן'}</small></button>`; };
 
 /* ---------- הוראות למנהל: מי, איפה וכמה כסף. ומיד רואים מה הוא יעשה היום ---------- */
 async function orders(panel, n, id, changed) {
@@ -111,7 +111,7 @@ export async function board(panel, hud, n, changed) {
     const act = await screen(panel, () => {
       const rows = C.lineup(n);
       return `<div class="b-wrap"><div class="b-tabs"><button class="soft" data-act="map">🗺️ מפה</button><button class="soft" data-act="log">📒 יומן</button><button class="soft" data-act="net">🏙️ הרשת</button></div>
-      ${groveRow(n)}
+      ${projectRows(n)}
       ${rows.map(r => { const s = n.stands[r.id], x = city(r.id), last = s.log?.[0];
         return `<section class="b-card"><div class="c-head"><h2>${x.icon} ${x.name}</h2>${starRow(C.starsIn(n, r.id))}</div>
         <p>${SKIES[s.forecast.sky].icon} ${s.forecast.temp}°${s.event ? ` · ${EVENTS[s.event.id].icon} ${EVENTS[s.event.id].name}` : ''}${last?.made !== undefined && last ? ` · אתמול ${signed(last.profit)}` : ''}</p>
@@ -119,7 +119,7 @@ export async function board(panel, hud, n, changed) {
         <p class="c-state ${r.kind}">${status(s, r)}</p>
         ${s.boss && !s.boss.place && r.kind !== 'self' ? '' : wearBox(s)}
         <div class="row"><button class="${r.kind === 'self' ? 'soft' : 'enter'}" data-act="enter-${r.id}">${r.kind === 'self' ? 'לשנות תוכנית' : '🙋 לתכנן בעצמי'}</button>${r.kind === 'self' && s.boss ? `<button class="soft" data-act="give-${r.id}">${BOSSES[s.boss.id].icon} להחזיר למנהל</button>` : `<button class="soft" data-act="boss-${r.id}">${s.boss ? `${BOSSES[s.boss.id].icon} הוראות למנהל` : '🧢 לבחור מנהל'}</button>`}</div><button class="b-shop" data-act="shop-${r.id}">🛒 שדרוגים לדוכן${ready(n, s)}</button></section>`; }).join('')}
-      <div class="c-day">${goButton(rows)}</div></div>`;
+      <div class="c-day">${goButton(n, rows)}</div></div>`;
     }, act => { if (act.startsWith('give-')) { n.stands[act.slice(5)].ready = false; save(); pop(3); return; } return act; });
     if (act === 'net') { await network(panel, n, save); continue; }
     if (act === 'log') { await journal(panel, n); continue; }
@@ -168,14 +168,14 @@ export async function map(panel, hud, n, changed) {
       <div class="c-goal"><small>${have < 3 ? `הרווח בעיר: ${num(s.earned)} מתוך ${num(goal)} ₪ לכוכב הבא` : `כל הכוכבים! הרווח בעיר: ${num(s.earned)} ₪`}</small><div class="n-bar gold"><i style="--to:${Math.min(1, Math.max(0, s.earned) / goal)}"></i></div></div>
       <div class="row"><button class="${r.kind === 'self' ? 'soft' : 'enter'}" data-act="enter">${r.kind === 'self' ? 'לשנות תוכנית' : '🍋 להיכנס לדוכן'}</button><button class="soft" data-act="boss">${s.boss ? `${BOSSES[s.boss.id].icon} הוראות למנהל` : '🧢 לבחור מנהל'}</button></div>`
       : `<p>${x.info}</p><button class="enter" data-act="build" ${C.canOpen(n, pick) ? '' : 'disabled'}>${price ? `לפתוח דוכן, ${num(price)} ₪` : 'לפתוח כאן את הדוכן הראשון'}</button>${price && !C.canOpen(n, pick) ? `<p class="m-limit">צריך ${num(price + 20)} ₪ פנויים. עכשיו יש ${num(C.free(n))}.</p>` : ''}`}
-      ${rows.length ? groveRow(n) : ''}
-      ${rows.length ? `<div class="c-day"><button class="net" data-act="net" aria-label="שיפורים לכל הרשת והלוואה">🏙️<small>הרשת</small></button>${rows.length > 1 ? '<button class="main" data-act="board">📋 ללוח הדוכנים</button>' : goButton(rows)}</div>` : ''}</div>`;
+      ${rows.length ? projectRows(n) : ''}
+      ${rows.length ? `<div class="c-day"><button class="net" data-act="net" aria-label="שיפורים לכל הרשת והלוואה">🏙️<small>הרשת</small></button>${rows.length > 1 ? '<button class="main" data-act="board">📋 ללוח הדוכנים</button>' : goButton(n, rows)}</div>` : ''}</div>`;
     }, act => { if (act.startsWith('city-')) { pick = act.slice(5); pop(4); return; } return act; });
     if (act === 'net') { await network(panel, n, save); continue; }
     if (act === 'boss') { await orders(panel, n, pick, save); continue; }
     if (act === 'build') { if (C.openStand(n, pick)) { happy(); save(); } else continue; }
     if (act === 'go' && !await sure(n)) continue;
-    out = ['go', 'board', 'grove'].includes(act) ? act : pick; break;
+    out = act === 'go' || act === 'board' || isProject(act) ? act : pick; break;
   }
   app.classList.remove('on-map'); pop(6);
   return out;

@@ -6,7 +6,7 @@ import { load, save } from '../save.js';
 import { pop, coin, happy } from '../audio.js';
 import { screen, dialog, num, el, refresh } from './dom.js';
 import { map, board, journal, did, network, city, netHud, rivalText, ready, wearBox } from './cities.js';
-import { grove, groveRow, groveNews } from './grove.js';
+import { project, projectRows, isProject, groveNews, truckNews, festivalShow } from './projects.js';
 
 const SAY = {
   perfect: '😍 מושלם!', lemonHigh: '😖 חמוץ מדי!', lemonLow: '😕 חסר לימון', sugarHigh: '😝 מתוק מדי!', sugarLow: '😕 לא מספיק מתוק',
@@ -23,8 +23,8 @@ const hintText = r => ({
   left: `נשארו ${r.left} כוסות. מחר אפשר להכין פחות, או למשוך יותר אנשים.`
 }[r.hint] || HINT[r.hint] + (/High|Low/.test(r.hint) ? ' מחר נראה לכם מתכון מדויק למקום הזה.' : ''));
 
-// מה שקנו, כמו שרואים אותו בעולם. בבוקר רואים רק את מי שעובד היום, ובשאר הזמן את כל מי שנשכר
-export const gearOf = s => ({ ...Object.fromEntries(Object.keys(UPGRADES).map(k => [k, E.level(s, k)])), helper: s.phase === 'morning' ? E.staff(s) : E.level(s, 'helper') });
+// מה שקנו, כמו שרואים אותו בעולם. רואים רק עובדים שקיבלו שכר היום, גם כשהמנהל החליט כמה יבואו
+export const gearOf = s => ({ ...Object.fromEntries(Object.keys(UPGRADES).map(k => [k, E.level(s, k)])), helper: s.phase === 'morning' ? E.staff(s) : (s.report?.wage || 0) / WAGE });
 export const iconsOf = s => Object.keys(s.up).map(k => UPGRADES[k].icon);
 const shekel = v => `${+v.toFixed(2)} ₪`;
 
@@ -66,7 +66,8 @@ export async function regular(world, panel, hud, toMap) {
 
   for (;;) {
     keep(); world.clear();
-    if (n.phase === 'morning') { await planDay(); cart.hidden = true; const crowds = C.openDay(n); keep(); if (n.watch) { use(n.watch); await day(crowds); } }
+    if (n.phase === 'morning') { await planDay(); cart.hidden = true; const crowds = C.openDay(n); keep(); if (n.watch) { use(n.watch); await day(crowds); }
+      if (n.report.truck) await festivalShow(world, panel, hud, n); }
     use(n.watch || C.ids(n)[0]); world.clear(); dress(); showHud();
     await evening();
     if (C.monthEnds(n)) await monthEnd();
@@ -78,11 +79,12 @@ export async function regular(world, panel, hud, toMap) {
     const many = () => C.ids(n).length > 1;
     let at = toMap || !C.ids(n).length ? 'map' : many() ? 'board' : C.ids(n)[0];
     toMap = false;
-    let from = 'map';
+    let from = at === 'board' ? 'board' : 'map';
+    if (C.mustChoose(n)) at = 'truck';          // בוקר של פסטיבל: קודם בוחרים לאן נוסעים
     for (;;) {
       if (at === 'go') return;
       cart.hidden = !C.ids(n).length;
-      if (at === 'grove') { await grove(world, panel, hud, n, keep); at = from; continue; }
+      if (isProject(at)) { await project(at, world, panel, hud, n, keep); at = from; continue; }
       if (at === 'map' || at === 'board') { from = at; at = await (at === 'map' ? map : board)(panel, hud, n, keep); continue; }
       if (at.startsWith('shop-')) { use(at.slice(5)); await morningShop(); at = 'board'; continue; }
       const id = at;
@@ -277,7 +279,7 @@ export async function regular(world, panel, hud, toMap) {
       if (act === 'next') break;
       if (act === 'net') { await network(panel, n, () => { keep(); hud.innerHTML = netHud(n); }); continue; }
       if (act === 'log') { await journal(panel, n); continue; }
-      if (act === 'grove') { await grove(world, panel, hud, n, keep); use(n.watch || C.ids(n)[0]); dress(); showHud(); continue; }
+      if (isProject(act)) { await project(act, world, panel, hud, n, keep); use(n.watch || C.ids(n)[0]); dress(); showHud(); continue; }
       if (!many) { await shop(); continue; }
       // נכנסים לסיכום של דוכן אחד. דוכן שהיה סגור נפתח ישר בחנות
       const direct = act.startsWith('shop-');
@@ -292,7 +294,7 @@ export async function regular(world, panel, hud, toMap) {
   // מה שקורה רק ברמת הרשת
   function extras() {
     const r = n.report;
-    return `${r.gift ? `<p class="n-say"><span>👵</span>סבתא נתנה ${r.gift} ₪ כדי שתמשיכו. היא עוזרת לכל היותר פעם בשבוע.</p>` : ''}${r.repaid ? `<p class="n-say"><span>🏦</span>החזרנו ${r.repaid} ₪ מההלוואה. ${n.loan ? `נשארו ${n.loan} ₪.` : 'זהו, הכול הוחזר!'}</p>` : ''}${groveNews(r.grove)}${groveRow(n)}`;
+    return `${r.gift ? `<p class="n-say"><span>👵</span>סבתא נתנה ${r.gift} ₪ כדי שתמשיכו. היא עוזרת לכל היותר פעם בשבוע.</p>` : ''}${r.repaid ? `<p class="n-say"><span>🏦</span>החזרנו ${r.repaid} ₪ מההלוואה. ${n.loan ? `נשארו ${n.loan} ₪.` : 'זהו, הכול הוחזר!'}</p>` : ''}${groveNews(r.grove)}${truckNews(r.truck)}${projectRows(n)}`;
   }
   // סיכום של כל הדוכנים
   function overview(first) {

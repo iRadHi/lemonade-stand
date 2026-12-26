@@ -12,6 +12,7 @@ import { park, beach, mall } from './places.js';
 import { carmel } from './haifa.js';
 import { gate, reef, boulevard } from './cities.js';
 import { grove } from './grove.js';
+import { fest } from './fest.js';
 import { stand as makeStand, cup, CASH, SPOTS } from './stand.js';
 import { person, deal } from './people.js';
 import { gear as makeGear, JUICER, SPEAKER } from './gear.js';
@@ -25,6 +26,7 @@ const VIEWS = {
   evening: { c: [0, 1.25, 0], w: 1.8, h: 1.3, az: 0.24, el: 0.1, hour: 'evening' },
   kid: { c: [0.52, 1.08, 0], w: 1.12, h: 1.0, az: -0.12, el: 0.12, hour: 'day' },
   grove: { c: [0.2, 1.05, -1.6], w: 2.3, h: 1.6, az: -0.1, el: 0.2, hour: 'day' },
+  fest: { c: [0, 1.5, -0.4], w: 2.25, h: 1.65, az: -0.16, el: 0.1, hour: 'day' },
   party: { c: [0.12, 1.42, 0], w: 1.62, h: 1.62, az: -0.14, el: 0.1, hour: 'day' }        // מוד צעירים אחרי הקישוט הראשון
 };
 const HOURS = {
@@ -34,7 +36,7 @@ const HOURS = {
 };
 // בקניון אין שעה ואין מזג אוויר
 const INDOOR = { sun: [-3, 9, 6.5], color: '#fff3e0', power: 2.3, top: '#ffffff', low: '#f4e6d2', fill: 0.68, glow: '#000000', lamp: 0.35 };
-const BUILD = { home: street, park, beach, mall, carmel, gate, reef, boulevard, grove };
+const BUILD = { home: street, park, beach, mall, carmel, gate, reef, boulevard, grove, fest };
 // האור של ימים מעוננים, חמים וגשומים
 const SKY = { sun: { power: 1, tint: null, k: 0 }, heat: { power: 1.12, tint: '#ffd08a', k: 0.38 }, cloud: { power: 0.5, tint: '#c3d0d8', k: 0.62 }, rain: { power: 0.28, tint: '#8fa0ad', k: 0.8 } };
 
@@ -81,13 +83,13 @@ export function createWorld(root) {
   { const s = new T.Scene(), g = new T.Mesh(new T.CircleGeometry(70, 24), new T.MeshBasicMaterial({ color: '#b7b283' })); g.rotation.x = -Math.PI / 2; g.position.y = -2; s.add(skyDome(), g); const p = new T.PMREMGenerator(gl); scene.environment = p.fromScene(s, 0.03).texture; p.dispose(); }
 
   /* ---------- מעבר בין מקומות: כל מקום נבנה פעם אחת, כשמגיעים אליו ---------- */
-  let orchard = [0, 0];                                  // שלב הבנייה של הפרדס וכמה הוא מלא
+  let project = [0, 0];                                  // שלב הבנייה של הפרדס או המשאית, וכמה הפרדס מלא
   function swap() {
     if (here === want) return;
     town.root.visible = false; here = want;
     if (!sets[here]) { sets[here] = BUILD[here](); scene.add(sets[here].root); }
     town = sets[here]; town.root.visible = true; open.root.visible = !town.indoor; light(9);
-    if (town.show) town.show(...orchard); for (const e of [shop.root, seller.root, ...crew.map(h => h.m.root)]) e.visible = !town.solo;
+    if (town.show) town.show(...project); for (const e of [shop.root, seller.root, ...crew.map(h => h.m.root)]) e.visible = !town.solo;
   }
 
   /* ---------- חלקיקים: מטבעות, לבבות וניצוצות ---------- */
@@ -285,7 +287,7 @@ export function createWorld(root) {
       for (const at of gear.set(map)) burst(stars, new T.Vector3(...at).add(shop.root.position), 8, 0.8, 1.5);
       ambience({ radio: !!map.music }); hire(map.helper || 0); shop.pots[1].visible = !map.cooler && !map.umbrella;
     },
-    grove(...state) { orchard = state; if (town.show) town.show(...state); },
+    project(id, ...state) { project = state; if (here === id) town.show(...state); },
     size(n) { size3d = n; shop.size(n); },
     weather(name) { weather = name; ambience({ sky: name }); root.dataset.sky = name; },
     cheer() { if (town.cheer) town.cheer(); seller.jump(3); for (const h of crew) h.m.jump(2); const at = v2.set(STAND_X, 1.7, 0.6).clone(); burst(stars, at, 10, 1, 1.6); burst(coins, at, 8, 1.5, 1.2, 2.2); },

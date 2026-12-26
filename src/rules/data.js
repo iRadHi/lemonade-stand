@@ -53,8 +53,18 @@ export const PERKS = {
   forecast: { icon: '🛰️', name: 'תחזית טובה', price: [250], each: 0.15, info: 'תחזית מדויקת ב־15% יותר' }
 };
 
-// הפרדס: משלמים בחלקים. בכל לילה צומחים base לימונים ועוד grow ממה שנשאר על העצים, עד max. keep: כמה משאירים כשנותנים לדוכנים. leave: כסף שתמיד נשאר בקופה ליום עצמו. market: מחיר ללימון בשוק, מתחלף כל בוקר
-export const GROVE = { price: 8000, leave: 300, start: 800, max: 800, base: 60, grow: 0.3, keep: 560, market: [0.5, 0.7, 0.9, 1.1, 1.4, 1.8, 2.4, 3] };
+// הפרדס: משלמים בחלקים. בכל לילה צומחים base לימונים ועוד grow ממה שנשאר על העצים, עד max. keep: כמה משאירים כשנותנים לדוכנים. market: מחיר ללימון בשוק, מתחלף כל בוקר
+export const GROVE = { price: 8000, start: 800, max: 800, base: 60, grow: 0.3, keep: 560, market: [0.5, 0.7, 0.9, 1.1, 1.4, 1.8, 2.4, 3] };
+// המשאית: פעם ב-every ימים בוחרים פסטיבל אחד מתוך שניים וכמה כוסות להעמיס. unit: עלות כוס. מה שלא נמכר הולך לפח
+export const TRUCK = { price: 20000, every: 7, unit: 2, max: 800, step: 100 };
+// crowd: טווח הקונים. by: מה משנה אותו: sky מזג האוויר, rep המוניטין בעיר, heat החום
+export const FESTS = {
+  fair: { icon: '🎪', name: 'יריד שכונתי', price: 9, fee: 300, crowd: [350, 450], info: 'קהל קטן ובטוח, בכל מזג אוויר' },
+  music: { icon: '🎸', name: 'פסטיבל מוזיקה', price: 10, fee: 600, crowd: [250, 1000], by: 'sky', info: 'אי אפשר לדעת כמה יבואו. בגשם באים מעט' },
+  food: { icon: '🍽️', name: 'פסטיבל אוכל', price: 12, fee: 1000, crowd: [550, 750], by: 'rep', info: 'קהל בררן. באים לפי המוניטין שלכם בעיר' },
+  beach: { icon: '🏖️', name: 'מסיבת חוף', price: 9, fee: 500, crowd: [600, 800], by: 'heat', info: 'ככל שחם יותר, באים יותר' }
+};
+export const LEAVE = 300;          // כשמשלמים על פרויקט, זה תמיד נשאר בקופה ליום עצמו
 
 export const ADS = {
   paper: { icon: '📰', name: 'עיתון', price: 40, boost: 0.25, days: 1 },

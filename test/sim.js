@@ -1,7 +1,7 @@
 // בוטים שמשחקים ימים רבים, כדי לבדוק איזון: npm run sim
 import * as E from '../src/rules/economy.js';
 import * as C from '../src/rules/chain.js';
-import { ADS, PERKS, BUDGETS, GROVE } from '../src/rules/data.js';
+import { ADS, PERKS, BUDGETS, GROVE, FESTS, TRUCK } from '../src/rules/data.js';
 import { seeded } from './rnd.js';
 
 // רמה נוספת קונים רק אם אתמול הקיבולת נגמרה (s.full)
@@ -58,9 +58,9 @@ export function stats(bot, n = 3000, opt = {}, goals = [400, 900, 3000]) {
   return { median: all[n >> 1], p10: all[Math.floor(n * .1)], p90: all[Math.floor(n * .9)], stars: [1, 2, 3].map(k => Math.round(all.filter(c => E.stars(c, goals) >= k).length / n * 100)) };
 }
 
-// grove: בונים פרדס אחרי שכל הערים פתוחות, ו-grove(n) בוחר כל יום 'stands' או 'sell'
+// projects: בונים פרדס ומשאית אחרי שכל הערים פתוחות. grove(n) בוחר כל יום 'stands' או 'sell', ו-truck(n) מחזיר [פסטיבל, כוסות]
 // רשת שלמה. how: hands השחקן נכנס לכל דוכן, junior / senior: השחקן מנהל רק את האחרון שפתח
-export function chain(bot, how, days, rnd, start = 'home', towns = ['home', 'haifa'], grove = null) {
+export function chain(bot, how, days, rnd, start = 'home', towns = ['home', 'haifa'], projects = null) {
   const n = C.newNet(), log = { star: {}, open: {}, month: [], cash: {} };
   C.openStand(n, start, rnd);
   for (;;) {
@@ -71,14 +71,16 @@ export function chain(bot, how, days, rnd, start = 'home', towns = ['home', 'hai
       const s = C.enter(n, id), before = s.cash; s.short = true; Object.assign(s.plan, BOTS[bot](s, rnd)); n.cash += s.cash - before;
       s.want = s.plan.cups; E.fitPlan(s); s.ready = true;
     }
-    if (grove) n.grove.pick = grove(n);
+    if (projects) { n.grove.pick = projects.grove(n); if (n.truck.offers) C.send(n, ...projects.truck(n)); }
     C.openDay(n, rnd);
     for (const id of all) {
       const s = n.stands[id]; if (s.report) { s.full = s.report.queue > 0; s.last = { place: s.plan.place, hint: s.report.hint }; }
       const k = C.starsIn(n, id); for (let i = 1; i <= k; i++) log.star[id + i] ||= n.day;
       if (s.full || !Object.keys(s.up).length) for (const up of ['juicer', 'sign', 'helper', 'stand']) if (E.nextPrice(s, up) && n.cash > 150 + E.nextPrice(s, up)) { C.buyUpgrade(n, s, up); break; }
     }
-    if (grove && towns.every(t => n.stands[t]) && !C.grown(n) && n.cash > 1000) { C.payGrove(n, n.cash - 800); if (C.grown(n)) log.grove = n.day; }
+    const goal = projects && towns.every(t => n.stands[t]) && C.nextProject(n);
+    if (goal && n.cash > 1000) { C.pay(n, goal, n.cash - 800); if (C.built(n, goal)) log[goal] = n.day; }
+    if (n.report.truck) (log.trips ||= []).push(n.report.truck.profit);
     if (C.grown(n)) { log.picked = (log.picked || 0) + n.report.grove.lemons; log.worth = (log.worth || 0) + n.report.grove.worth; log.days = (log.days || 0) + 1; }
     for (const k in PERKS) if (n.cash > 600 + C.nextPerk(n, k)) C.buyPerk(n, k);
     if (n.day % 10 === 0) log.cash[n.day] = n.cash;
@@ -127,10 +129,19 @@ export function routine(who, city = 'home', runs = 12) {
   }
   return Math.round(sum / days);
 }
+// איך בוחרים בפרדס ובמשאית. lazy: תמיד הפסטיבל הראשון וחצי משאית. wise: לפי מה שהמסך מראה
+const middle = r => (r[0] + r[1]) / 2, worth = (n, o) => { const f = FESTS[o.kind]; return Math.min(TRUCK.max, middle(C.expect(n, o))) * (f.price - TRUCK.unit) - f.fee; };
+const PICK = {
+  lazy: { grove: () => 'stands', truck: () => [0, 400] },
+  wise: { grove: n => (n.grove.market >= 2.4 && n.grove.lemons > GROVE.max * 0.6 ? 'sell' : 'stands'), truck: n => { const [a, b] = n.truck.offers.map(o => worth(n, o)), at = b > a ? 1 : 0, r = C.expect(n, n.truck.offers[at]); return Math.max(a, b) > 0 ? [at, Math.round((r[0] + (r[1] - r[0]) * 0.7) / TRUCK.step) * TRUCK.step] : [null]; } }
+};
+export function projectStats(bot, p, runs = 8, days = 90) {
+  const rnd = seeded(11), all = Array.from({ length: runs }, () => chain(bot, 'hands', days, rnd, 'home', ['home', 'haifa', 'jerusalem', 'eilat', 'telaviv'], PICK[p])), trips = all.flatMap(l => l.trips || []);
+  return { grove: mid(all.map(l => l.grove)), truck: mid(all.map(l => l.truck)), orchard: Math.round(mid(all.map(l => l.worth / l.days))), trip: Math.round(trips.reduce((a, b) => a + b, 0) / trips.length), loss: Math.round(trips.filter(v => v < 0).length / trips.length * 100), cash: mid(all.map(l => l.n.cash)) };
+}
 if (process.argv[1].endsWith('sim.js')) {
   for (const city of ['home', 'haifa']) for (const b in BOTS) console.log('14 ימים', city, b.padEnd(8), JSON.stringify(stats(b, 1000, { city })));
   for (const [t, up, place] of [['בסיסי, שכונה', {}, 0], ['בינוני, פארק', { juicer: 1, sign: 1 }, 1], ['בשל, חוף', { juicer: 3, helper: 2, sign: 1, stand: 1 }, 2]]) console.log(t, ['learner', 'best', 'junior', 'senior'].map(w => `${w} ${mature(w, up, place)}`).join(' | '));
   for (const [b, how] of [['learner', 'hands'], ['learner', 'junior'], ['learner', 'senior'], ['best', 'hands'], ['best', 'senior']]) console.log(b, how, JSON.stringify(chainStats(b, how)));
-  const TOWNS = ['home', 'haifa', 'jerusalem', 'eilat', 'telaviv'], pick = { stands: () => 'stands', wise: n => (n.grove.market >= 2.4 && n.grove.lemons > GROVE.max * 0.6 ? 'sell' : 'stands') };
-  for (const b of ['learner', 'best']) for (const p in pick) { const rnd = seeded(11), all = Array.from({ length: 8 }, () => chain(b, 'hands', 90, rnd, 'home', TOWNS, pick[p])); console.log('חמש ערים ופרדס', b, p, JSON.stringify({ day: mid(all.map(l => l.grove)), worth: Math.round(mid(all.map(l => l.worth / l.days))), cash: mid(all.map(l => l.n.cash)) })); }
+  for (const b of ['learner', 'best']) for (const p in PICK) console.log('חמש ערים ופרויקטים', b, p, JSON.stringify(projectStats(b, p)));
 }

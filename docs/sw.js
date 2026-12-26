@@ -1,5 +1,5 @@
 // שומר את המשחק במכשיר כדי שיעבוד בלי אינטרנט. הגרסה ורשימת הקבצים מתמלאות בבנייה (vite.config.js)
-const PREFIX = 'lemonade-stand-', CACHE = PREFIX + '459a29a906', FILES = ["./","icon-180.png","icon-192.png","icon-512.png","manifest.webmanifest","assets/index-BE8WtoHL.js","assets/index-CvHD-Skb.css","assets/rubik-hebrew-wght-normal-BIkpbuMU.woff2","assets/rubik-latin-wght-normal-CnQIisVs.woff2"];
+const PREFIX = 'lemonade-stand-', CACHE = PREFIX + '984fd8ec59', FILES = ["./","icon-180.png","icon-192.png","icon-512.png","manifest.webmanifest","assets/index-C1FAIIcG.js","assets/index-LKs_GY1O.css","assets/rubik-hebrew-wght-normal-BIkpbuMU.woff2","assets/rubik-latin-wght-normal-CnQIisVs.woff2"];
 // reload: עוקף עותק ישן שהדפדפן שמר בעצמו
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 // מוחקים רק גרסאות ישנות של המשחק הזה. באותה כתובת יש עוד אתרים

@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as C from '../src/rules/chain.js';
 import * as E from '../src/rules/economy.js';
-import { BOSSES, CITIES, GROVE, LOAN, LOG, MONTH, PERKS, SETUP } from '../src/rules/data.js';
+import { BOSSES, CITIES, FESTS, GROVE, LEAVE, LOAN, LOG, MONTH, PERKS, SETUP, TRUCK } from '../src/rules/data.js';
 import { seeded } from './rnd.js';
-import { chainStats, mature, routine } from './sim.js';
+import { chainStats, mature, projectStats, routine } from './sim.js';
 
 const net = (cash = 60, cities = ['home'], seed = 1) => { const n = C.newNet(); n.cash = 1e5; cities.forEach(id => C.openStand(n, id, seeded(seed))); n.cash = cash; return n; };
 const plan = (n, id, p = {}) => { const s = C.enter(n, id); Object.assign(s.plan, p); if (p.cups !== undefined) s.want = p.cups; E.refit(s); s.ready = true; return s; };
@@ -159,8 +159,8 @@ test('איזון: שגרה קבועה מרוויחה פחות ממנהל, ומי
 
 const orchard = (n, lemons = GROVE.max) => { n.grove = { paid: GROVE.price, lemons, pick: 'stands', market: 3 }; return n; };
 test('פרדס: משלמים בחלקים, אף פעם לא יותר מהפנוי או מהמחיר', () => {
-  const n = net(3000 + GROVE.leave); assert.ok(!C.payGrove(n, 3001)); assert.ok(!C.payGrove(n, 0)); assert.ok(C.payGrove(n, 3000)); assert.equal(n.cash, GROVE.leave); assert.equal(C.groveStage(n), 1); assert.ok(!C.grown(n)); assert.equal(C.harvest(n), 0);
-  n.cash = 1000; plan(n, 'home', { cups: 30 }); const free = C.spare(n); assert.ok(free < 1000 - GROVE.leave && !C.payGrove(n, free + 1)); assert.ok(C.payGrove(n, free)); assert.equal(n.cash, 1000 - free); n.cash = 9000; C.payGrove(n, 9000); assert.equal(n.cash, 9000 - (5000 - free)); assert.ok(C.grown(n)); assert.equal(C.groveStage(n), 3); assert.equal(n.grove.lemons, GROVE.start); assert.ok(!C.payGrove(n, 1));
+  const n = net(3000 + LEAVE); assert.ok(!C.pay(n, 'grove', 3001)); assert.ok(!C.pay(n, 'grove', 0)); assert.ok(C.pay(n, 'grove', 3000)); assert.equal(n.cash, LEAVE); assert.equal(C.stage(n, 'grove'), 1); assert.ok(!C.grown(n)); assert.equal(C.harvest(n), 0);
+  n.cash = 1000; plan(n, 'home', { cups: 30 }); const free = C.spare(n); assert.ok(free < 1000 - LEAVE && !C.pay(n, 'grove', free + 1)); assert.ok(C.pay(n, 'grove', free)); assert.equal(n.cash, 1000 - free); n.cash = 9000; C.pay(n, 'grove', 9000); assert.equal(n.cash, 9000 - (5000 - free)); assert.ok(C.grown(n)); assert.equal(C.stage(n, 'grove'), 3); assert.equal(n.grove.lemons, GROVE.start); assert.ok(!C.pay(n, 'grove', 1));
 });
 test('פרדס: לימונים לדוכנים חוסכים כסף, והקופה תמיד מסתדרת', () => {
   const rnd = seeded(4), n = orchard(net(9000, ['home', 'haifa', 'eilat'])); n.stands.haifa.boss = { id: 'senior', budget: 0 }; let gave = 0;
@@ -174,9 +174,31 @@ test('פרדס: לימונים לדוכנים חוסכים כסף, והקופה 
 });
 test('פרדס: כוסות שלא נמכרו לא מקבלות לימונים, ושמירה ישנה מקבלת שדה ריק', () => {
   const n = orchard(net(9000)); plan(n, 'home', { cups: 40, price: 12, lemon: 8 }); C.openDay(n, seeded(2)); const r = n.stands.home.report; assert.equal(n.report.grove.lemons, Math.round((r.sold + r.given) * 8 / 8));
-  const old = net(100); delete old.grove; C.revive(old); assert.equal(C.groveStage(old), 0); assert.equal(C.harvest(old), 0);
+  const old = net(100); delete old.grove; C.revive(old); assert.equal(C.stage(old, 'grove'), 0); assert.equal(C.harvest(old), 0);
 });
 test('פרדס: למכור רק כשהמחיר גבוה משתלם יותר מלא לגעת, ולמכור תמיד משתלם פחות', () => {
   const run = when => { const rnd = seeded(9); let left = GROVE.max, sum = 0; for (let i = 0; i < 6000; i++) { const m = GROVE.market[Math.floor(rnd() * GROVE.market.length)], sell = when(m, left), take = sell ? left : Math.max(0, left - GROVE.keep); sum += take * (sell ? m : 1); left = C.overnight(left - take); } return sum / 6000; };
   const never = run(() => false), always = run(() => true), wise = run((m, left) => m >= 2.4 && left > GROVE.max * 0.6); assert.ok(always < never * 0.6 && wise > never * 1.2, [always, never, wise].join());
 });
+
+const van = (cash = 9000, cities = ['home', 'haifa']) => { const n = orchard(net(cash, cities)); n.truck.paid = TRUCK.price; n.day = TRUCK.every - 1; C.openDay(n, seeded(1)); C.nextDay(n, seeded(2)); return n; };
+test('פרויקטים נבנים לפי הסדר', () => { const n = net(90000); assert.ok(!C.pay(n, 'truck', 100)); C.pay(n, 'grove', 90000); assert.equal(C.nextProject(n), 'truck'); assert.ok(C.pay(n, 'truck', 90000)); assert.equal(C.nextProject(n), undefined); });
+test('פסטיבל: פעם בשבוע, שתי הצעות שונות בערים שיש בהן דוכן', () => {
+  const n = van(), rnd = seeded(8); let seen = 0;
+  for (let i = 0; i < 60; i++) { assert.equal(!!n.truck.offers, n.day % TRUCK.every === 0); if (n.truck.offers) { seen++; const [a, b] = n.truck.offers; assert.notEqual(a.kind, b.kind); assert.ok(n.stands[a.city] && n.stands[b.city]); assert.ok(C.mustChoose(n)); } C.openDay(n, rnd); assert.ok(!n.report.truck); C.nextDay(n, rnd); }
+  assert.ok(seen >= 8); assert.equal(net().truck.offers, null);
+});
+test('פסטיבל: הקופה מסתדרת, המשאית שומרת כסף לעצמה, ואי אפשר להעמיס בלי כסף', () => {
+  for (let i = 0; i < 60; i++) {
+    const n = van(700 + i * 90); n.cash = 700 + i * 90; n.stands.haifa.boss = { id: 'senior', budget: 0 }; const all = C.free(n), ok = C.send(n, i % 2, 100 * (1 + i % 8)); assert.equal(ok, C.free(n) >= 0 && !!n.truck.go); assert.ok(C.free(n) >= 0);
+    if (ok) assert.equal(C.free(n), all - C.truckOut(n)); plan(n, 'home', { cups: 200, place: 3 }); const cash = n.cash; C.openDay(n, seeded(i)); assert.equal(n.cash, cash + n.report.sum + n.report.gift - n.report.repaid); assert.ok(n.cash >= 0);
+    const t = n.report.truck; assert.equal(!!t, ok); if (t) { assert.equal(t.sold, Math.min(t.cups, t.came)); assert.equal(t.profit, t.income - t.cost - t.fee); } assert.equal(n.truck.go, null); assert.equal(n.truck.offers, null);
+  }
+});
+test('פסטיבל: גשם, חום ומוניטין משנים כמה באים, וכשהתחזית נכונה הקהל בתוך הטווח', () => {
+  const n = van(), s = n.stands.home, mid = kind => C.expect(n, { kind, city: 'home' })[1], at = (sky, temp, rep) => { s.forecast = { sky, temp }; s.rep = rep; };
+  at('sun', 28, 60); const m = mid('music'), f = mid('food'), b = mid('beach'), fair = mid('fair'); at('rain', 18, 90); assert.ok(mid('music') < m / 2 && mid('food') > f && mid('beach') < b / 3); assert.equal(mid('fair'), fair);
+  for (let i = 0; i < 40; i++) { const q = van(), at = i % 2, o = q.truck.offers[at]; q.stands[o.city].weather = q.stands[o.city].forecast; const [a, z] = C.expect(q, o); C.send(q, at, 100); C.openDay(q, seeded(i)); assert.ok(q.report.truck.came >= a && q.report.truck.came <= z); }
+  assert.deepEqual(Object.keys(FESTS).length, 4);
+});
+test('פסטיבל: מי שקורא את המסך מרוויח יותר ממי שבוחר בלי לחשוב', () => { const lazy = projectStats('learner', 'lazy', 3).trip, wise = projectStats('learner', 'wise', 3).trip; assert.ok(wise > lazy * 1.3, [lazy, wise].join()); });
