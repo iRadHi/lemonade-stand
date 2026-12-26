@@ -34,7 +34,7 @@ export async function kid(world, panel, hud) {
   }
 
   async function customer() {
-    const o = K.makeOrder(k.level), w = world.walker(k.total * 5 + k.day, true);
+    const o = K.makeOrder(k.level), w = world.walker(true);
     panel.innerHTML = '';
     await walk(w, 0, 0.5);
     let first;

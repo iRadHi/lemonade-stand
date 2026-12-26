@@ -25,8 +25,30 @@ export const LOOKS = [
   { skin: '#e2a57b', hair: 'scarf', hc: '#2f8f95', top: '#e9967a', low: 'dress', lc: '#e9967a', shoe: '#6b4a3a', h: 1.02 },
   { skin: '#7b4b31', hair: 'curly', hc: '#1f1513', top: '#ff9f43', low: 'pants', lc: '#3d5a80', shoe: '#ffffff', h: 1.06 },
   { skin: '#f7cfae', hair: 'pony', hc: '#e8b04a', top: '#6cc0e5', low: 'pants', lc: '#4b5f86', shoe: '#ff7f6e', h: 1.0 },
-  { skin: '#f0bd97', hair: 'short', hc: '#c4622d', top: '#8fd07a', low: 'shorts', lc: '#6b5b4c', shoe: '#3f6f9e', h: 0.8, stripe: '#ffffff', freckles: true }
+  { skin: '#f0bd97', hair: 'short', hc: '#c4622d', top: '#8fd07a', low: 'shorts', lc: '#6b5b4c', shoe: '#3f6f9e', h: 0.8, stripe: '#ffffff', freckles: true },
+  { skin: '#5f3a26', hair: 'afro', hc: '#1c1210', top: '#ffd34d', low: 'pants', lc: '#2f6f8f', shoe: '#ffffff', h: 1.05, phones: '#ff5d7a' },
+  { skin: '#f4c7a4', hair: 'long', hc: '#c4502a', top: '#5fb58a', low: 'dress', lc: '#5fb58a', shoe: '#7a4a35', h: 1.04, freckles: true, bag: '#f0c65a' },
+  { skin: '#e9b48b', hair: 'pigtails', hc: '#3a241a', top: '#ff9ec4', low: 'skirt', lc: '#8a63c0', shoe: '#ffffff', h: 0.74, pack: '#4fb8b0' },
+  { skin: '#efc19c', hair: 'kippah', hc: '#5a3a26', hat: '#2f5fa8', top: '#ffffff', low: 'pants', lc: '#2f3a52', shoe: '#2a2523', h: 1.06, beard: '#5a3a26' },
+  { skin: '#c68a5e', hair: 'short', hc: '#241a17', top: '#dfe8f2', low: 'pants', lc: '#39405a', shoe: '#2a2523', h: 1.12, tie: '#c23f38' },
+  { skin: '#f3c9aa', hair: 'mohawk', hc: '#3fc27a', top: '#3b3f58', low: 'pants', lc: '#6b6f86', shoe: '#e2574c', h: 1.05, shades: '#20222e' },
+  { skin: '#a86f49', hair: 'long', hc: '#1f1614', top: '#e2574c', low: 'pants', lc: '#f2e6cf', shoe: '#c23f38', h: 1.03, shades: '#5a2a4a' },
+  { skin: '#f2c4a2', hair: 'cap', hc: '#b8863c', hat: '#5a6fd0', top: '#a7dcf0', low: 'shorts', lc: '#5a6fd0', shoe: '#ffd34d', h: 0.72, pack: '#ff7f3f', freckles: true },
+  { skin: '#e8b58e', hair: 'bun', hc: '#6d6a70', top: '#d8574f', low: 'dress', lc: '#d8574f', shoe: '#4a3d33', h: 0.92, wide: 1.16, bag: '#3d5a80' },
+  { skin: '#d49a6c', hair: 'bald', hc: '#3a2a22', top: '#ffb52e', low: 'shorts', lc: '#3a7a6a', shoe: '#ffffff', h: 1.1, beard: '#2e211b', shades: '#23263a', wide: 1.12 },
+  { skin: '#6f452d', hair: 'pigtails', hc: '#1c1210', top: '#ffffff', low: 'shorts', lc: '#ff7f6e', shoe: '#6cc0e5', h: 0.82, stripe: '#4a9fe8' },
+  { skin: '#f6d0b2', hair: 'sunhat', hc: '#e0dcd6', hat: '#a7c98a', top: '#7a8fd0', low: 'pants', lc: '#d9c8a4', shoe: '#8a6a4a', h: 0.95, glasses: '#8a3d52', bag: '#ff9f43' },
+  { skin: '#f0c6a0', hair: 'bob', hc: '#e58ab0', top: '#2f3448', low: 'skirt', lc: '#e2b93f', shoe: '#2a2523', h: 1.0, phones: '#6fe0d0' },
+  { skin: '#b57a50', hair: 'scarf', hc: '#c05a86', top: '#4b5f86', low: 'dress', lc: '#4b5f86', shoe: '#ffffff', h: 0.98, glasses: '#2a2a36', bag: '#e9c46a' },
+  { skin: '#eab88f', hair: 'curly', hc: '#a85a28', top: '#9a6fd0', low: 'pants', lc: '#3f4a5e', shoe: '#ff7f3f', h: 1.09, beard: '#a85a28', pack: '#3f6f4e' },
+  { skin: '#f3c8a6', hair: 'short', hc: '#e9c25a', top: '#ff6f61', low: 'shorts', lc: '#f4ead2', shoe: '#4fb8b0', h: 1.07, stripe: '#ffffff', shades: '#1f6f8f' }
 ];
+// תור מעורבב: כל הקונים מגיעים לפני שמישהו חוזר, וחוזרים רק אחרי הפסקה
+let queue = [];
+export function deal() {
+  if (queue.length <= LOOKS.length / 3) { const rest = LOOKS.map((_, i) => i).filter(i => !queue.includes(i)); for (let i = rest.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [rest[i], rest[j]] = [rest[j], rest[i]]; } queue.push(...rest); }
+  return queue.shift();
+}
 const VENDOR = { skin: '#f2bf98', hair: 'cap', hc: '#6a3d22', top: '#fffaf0', low: 'pants', lc: '#4a78b8', shoe: '#e2574c', h: 0.98, hat: '#ffc928', apron: '#2f9e95', freckles: true };
 
 // העובדים, עם סינר כמו של המוכר
@@ -88,6 +110,7 @@ function build(L) {
   // פה פתוח בצורת חיוך: חצי כדור, שטוח למעלה, עם שיניים ולשון
   add('open', new T.SphereGeometry(0.06, 14, 5, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), (v, c) => c.set(v.y < 1.075 ? '#ff8478' : '#7a231f'), [0, 1.112, 0.2], [-0.1, 0, 0], [1, 0.98, 0.5]);
   add('open', box(0.088, 0.014, 0.02, 0.006), '#ffffff', [0, 1.106, 0.216]);
+  if (L.shades) { for (const x of [1, -1]) add('head', ball(0.062, 14, 10), L.shades, [0.086 * x, 1.203, 0.222], [0, 0.32 * x, 0], [1.05, 0.82, 0.3]); add('head', box(0.07, 0.014, 0.014, 0.005), L.shades, [0, 1.22, 0.24]); }
   if (L.beard) add('head', new T.SphereGeometry(0.247, 22, 10, 0, Math.PI * 2, 1.95, 1.2), L.beard, [0, 1.2, -0.004], [0, 0, 0], [1.02, 0.99, 0.96]);
 
   /* שיער וכובעים */
@@ -98,6 +121,11 @@ function build(L) {
   if (L.hair === 'pony') { cap(); fringe(4); add('tail', rod(0.04, 0.04, 0.045, 10), '#ffd34d', [0, 1.3, -0.25], [1.2, 0, 0]); add('tail', new T.CapsuleGeometry(0.068, 0.2, 5, 12), hc, [0, 1.17, -0.325], [0.24, 0, 0], [1, 1, 0.85]); }
   if (L.hair === 'bob') { cap(1.75, -0.55, 0.264); fringe(6, 1.36); for (const x of [1, -1]) add('head', ball(0.1, 12, 10), hc, [0.19 * x, 1.12, -0.035], [0, 0, 0.12 * x], [0.75, 1.45, 1.15]); add('head', ball(0.2, 16, 12), hc, [0, 1.1, -0.1], [0, 0, 0], [1.05, 0.85, 0.8]); }
   if (L.hair === 'bun') { cap(1.68, -0.52); fringe(4); add('tail', ball(0.1, 14, 10), hc, [0, 1.46, -0.13]); add('tail', new T.TorusGeometry(0.06, 0.018, 6, 16), '#b58ad0', [0, 1.4, -0.105], [1.2, 0, 0]); }
+  if (L.hair === 'long') { cap(1.75, -0.55, 0.264); fringe(5); add('head', new T.CapsuleGeometry(0.17, 0.3, 5, 16), hc, [0, 1.0, -0.13], [0.06, 0, 0], [1.2, 1, 0.6]); for (const x of [1, -1]) add('head', new T.CapsuleGeometry(0.055, 0.26, 4, 10), hc, [0.215 * x, 1.05, 0.0], [0, 0, 0.05 * x]); }
+  if (L.hair === 'pigtails') { cap(); fringe(5); for (const x of [1, -1]) { add('tail', ball(0.045, 10, 8), '#ff6f91', [0.235 * x, 1.31, -0.06]); add('tail', new T.CapsuleGeometry(0.062, 0.15, 5, 10), hc, [0.31 * x, 1.2, -0.06], [0, 0, 0.35 * x]); } }
+  if (L.hair === 'kippah') { cap(); fringe(5); add('head', new T.SphereGeometry(0.272, 20, 5, 0, Math.PI * 2, 0, 0.62), L.hat, [0, 1.212, -0.012], [-0.42, 0, 0], [1.03, 1.02, 1]); }
+  if (L.hair === 'mohawk') { cap(1.5, -0.45, 0.247); for (let i = 0; i < 8; i++) { const a = 1.0 - i * 0.33; add('head', new T.ConeGeometry(0.06, 0.2, 8), hc, [0, 1.2 + Math.cos(a) * 0.32, Math.sin(a) * 0.31], [a, 0, 0], [0.6, 1, 1.15]); } }
+  if (L.hair === 'afro') { cap(1.6, -0.5, 0.25); for (let i = 0; i < 46; i++) { const y = 1 - i / 45 * 1.3, q = i * 2.4, r = Math.sqrt(Math.max(0, 1 - y * y)), z = Math.cos(q) * r; if (z > 0.3 && y < 0.5) continue; add('head', ball(0.1, 7, 5), hc, [Math.sin(q) * r * 0.29, 1.26 + y * 0.27, z * 0.27 - 0.04]); } }
   if (L.hair === 'curly') { cap(1.6, -0.5, 0.25); for (let i = 0; i < 34; i++) { const y = 1 - i / 33 * 1.15, q = i * 2.4, r = Math.sqrt(1 - y * y), z = Math.cos(q) * r; if (z > 0.35 && y < 0.45) continue; add('head', ball(0.075, 7, 5), hc, [Math.sin(q) * r * 0.245, 1.22 + y * 0.235, z * 0.235 - 0.015]); } }
   if (L.hair === 'bald') for (const x of [1, -1]) for (let i = 0; i < 3; i++) add('head', ball(0.06, 10, 8), hc, [(0.225 - i * 0.045) * x, 1.21, -0.07 - i * 0.065], [0, 0, 0], [0.7, 1.15, 1]);
   if (L.hair === 'cap') {
@@ -111,6 +139,12 @@ function build(L) {
     add('head', lathe([[0.226, 0.045], [0.244, 0], [0.252, 0.004], [0.232, 0.05]], 24), '#ff6f7d', [0, 1.337, -0.02], [-0.16, 0, 0]);
   }
   if (L.hair === 'scarf') { cap(1.95, -0.72, 0.268); add('head', ball(0.2, 18, 12), hc, [0, 1.06, -0.045], [0, 0, 0], [1.12, 0.92, 1]); add('chest', lathe([[0.1, 0.99], [0.15, 0.95], [0.185, 0.87], [0.16, 0.87]], 20), hc, [0, 0, 0], [0, 0, 0], [1.1, 1, 0.95]); }
+
+  /* אביזרים */
+  if (L.phones) { const r = L.hair === 'afro' ? 0.37 : 0.28; add('head', new T.TorusGeometry(r, 0.016, 6, 24, Math.PI), L.phones, [0, 1.2, 0]); for (const x of [1, -1]) add('head', rod(0.062, 0.062, 0.06, 14), L.phones, [0.275 * x, 1.18, 0.005], [0, 0, Math.PI / 2]); }
+  if (L.tie) { add('chest', box(0.045, 0.035, 0.02, 0.008), L.tie, [0, 0.925, 0.115]); add('chest', box(0.05, 0.22, 0.014, 0.006), L.tie, [0, 0.8, 0.138], [-0.1, 0, 0]); }
+  if (L.pack) { add('chest', box(0.25, 0.29, 0.13, 0.05), L.pack, [0, 0.77, -0.185]); add('chest', box(0.17, 0.11, 0.05, 0.02), new T.Color(L.pack).multiplyScalar(0.8), [0, 0.71, -0.25]); for (const x of [1, -1]) add('chest', box(0.034, 0.24, 0.016, 0.006), L.pack, [0.095 * x, 0.82, 0.132], [-0.12, 0, 0]); }
+  if (L.bag) { add('chest', new T.TorusGeometry(0.2, 0.011, 6, 28), L.bag, [0.02, 0.75, 0], [0, 0.12, 0.62], [0.62, 1.12, 0.8]); add('hips', box(0.09, 0.15, 0.17, 0.03), L.bag, [0.215, 0.53, -0.02], [0, 0, 0.12]); }
 
   /* כוס לימונדה ביד, מוסתרת עד שמקבלים אותה */
   const cx = -0.135, cz = 0.03;

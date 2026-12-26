@@ -1,11 +1,11 @@
 // המצב הרגיל: בוקר, יום, ערב. החוקים ב-rules/economy.js
 import * as E from '../rules/economy.js';
 import * as C from '../rules/chain.js';
-import { SKIES, CITIES, MONTH, UPGRADES, LIMITS, ADS, EVENT, EVENTS, WAGE, PRICES } from '../rules/data.js';
+import { SKIES, CITIES, MONTH, UPGRADES, LIMITS, ADS, EVENT, EVENTS, WAGE, PRICES, BOSSES } from '../rules/data.js';
 import { load, save } from '../save.js';
 import { pop, coin, happy } from '../audio.js';
 import { screen, dialog, num } from './dom.js';
-import { map, board, journal, did, network, city, netHud, rivalText } from './cities.js';
+import { map, board, journal, did, network, city, netHud, rivalText, ready, wearBox } from './cities.js';
 
 const SAY = {
   perfect: '😍 מושלם!', lemonHigh: '😖 חמוץ מדי!', lemonLow: '😕 חסר לימון', sugarHigh: '😝 מתוק מדי!', sugarLow: '😕 לא מספיק מתוק',
@@ -40,7 +40,7 @@ export async function regular(world, panel, hud, toMap) {
 
   for (;;) {
     keep(); world.clear();
-    if (n.phase === 'morning') { await planDay(); const list = C.openDay(n); keep(); if (n.watch) { use(n.watch); dress(); await day(list); } }
+    if (n.phase === 'morning') { await planDay(); const crowds = C.openDay(n); keep(); if (n.watch) { use(n.watch); await day(crowds); } }
     use(n.watch || C.ids(n)[0]); world.clear(); dress(); showHud();
     await evening();
     if (C.monthEnds(n)) await monthEnd();
@@ -55,6 +55,7 @@ export async function regular(world, panel, hud, toMap) {
     for (;;) {
       if (at === 'go') return;
       if (at === 'map' || at === 'board') { at = await (at === 'map' ? map : board)(panel, hud, n, keep); continue; }
+      if (at.startsWith('shop-')) { use(at.slice(5)); await morningShop(); at = 'board'; continue; }
       const id = at;
       use(id); C.enter(n, id); world.clear(); dress(); showHud(); panel.scrollTop = 0; keep();
       const act = await morning();
@@ -62,6 +63,9 @@ export async function regular(world, panel, hud, toMap) {
       at = act.startsWith('stand-') ? act.slice(6) : many() ? 'board' : 'map';
     }
   }
+
+  // החנות בבוקר: אותו מסך כמו בערב
+  async function morningShop() { C.enter(n, s.city); world.clear(); dress(); showHud(); panel.classList.add('night'); panel.scrollTop = 0; await shop(); panel.classList.remove('night'); keep(); }
 
   /* ---------- בוקר ---------- */
   async function morning() {
@@ -97,17 +101,19 @@ export async function regular(world, panel, hud, toMap) {
       if (off) return `🧑‍🍳 זה המקסימום בלי ${off === 1 ? 'העובד שבחופש' : 'העובדים שבחופש'}.`;
       return ['juicer', 'helper', 'stand'].some(k => E.nextPrice(s, k)) ? '🥤 זה המקסימום. מסחטה, עובד או דוכן גדול יוסיפו.' : '';
     };
-    return screen(panel, () => {
+    for (;;) { const act = await screen(panel, () => {
       const unit = E.unitCost(p, s), gain = p.price - unit, L = E.places(s)[p.place], own = E.level(s, 'helper'), order = E.ordered(s), w = E.weatherAt(L, f), tip = E.advice(s, L, f), why = recipe && limit(), exact = p.lemon === tip.lemon && p.sugar === tip.sugar && p.ice === tip.ice;
       if (!recipe) return `
         ${C.ids(n).length > 1 ? `<div class="b-tabs">${C.ids(n).map(id => `<button data-act="stand-${id}" class="soft ${id === s.city ? 'on' : ''}" aria-pressed="${id === s.city}" aria-label="${city(id).name}">${city(id).icon}${C.ids(n).length < 4 || id === s.city ? ` ${city(id).name}` : ''}${n.stands[id].ready ? ' ✓' : ''}</button>`).join('')}</div>` : ''}
-        <div class="forecast"><span class="big-icon">${SKIES[f.sky].icon}</span><div><b>${SKIES[f.sky].name}, ${f.temp}°</b><small>${E.cityOf(s).icon} ${E.cityOf(s).name}. ${s.day === 1 ? 'היום הראשון: התחזית בטוחה' : `התחזית נכונה ב־${Math.round(E.truth(s) * 100)}% מהימים`}</small></div></div>
-        <div class="places">${E.places(s).map((L, i) => { const open = E.placeOpen(s, i); return `<button data-act="place-${i}" class="${i === p.place ? 'on' : ''}" aria-pressed="${i === p.place}" ${open ? '' : 'disabled'}>${L.icon} ${L.name}<small>${open ? (L.rent ? `שכירות ${L.rent} ₪` : 'חינם') : `🔒 צריך ${L.rent + 20} ₪`}</small></button>`; }).join('')}</div>
+        <div class="forecast"><span class="big-icon">${SKIES[f.sky].icon}</span><div><b>${SKIES[f.sky].name}, ${f.temp}°</b><small>${E.cityOf(s).icon} ${E.cityOf(s).name}. ${s.day === 1 ? 'היום הראשון: התחזית בטוחה' : `התחזית נכונה ב־${Math.round(E.truth(s) * 100)}% מהימים`}</small></div><button class="b-shop" data-act="shop">🛒 שדרוגים${ready(n, s)}</button></div>
+        <div class="places">${E.places(s).map((L, i) => { const open = E.placeOpen(s, i), low = Math.round(E.tired(s, L) * 100); return `<button data-act="place-${i}" class="${i === p.place ? 'on' : ''}" aria-pressed="${i === p.place}" ${open ? '' : 'disabled'}>${L.icon} ${L.name}<small>${open ? (L.rent ? `שכירות ${L.rent} ₪` : 'חינם') : `🔒 צריך ${L.rent + 20} ₪`}</small>${low ? `<small class="tired">😴 <bdi dir="ltr">−${low}%</bdi> אנשים</small>` : ''}</button>`; }).join('')}</div>
+        ${wearBox(s, L)}
         ${s.event ? `<p class="m-event"><i>${EVENTS[s.event.id].icon}</i><span><b>${EVENTS[s.event.id].name}</b> ${eventText()}</span></p>` : ''}
         ${s.rival ? `<p class="m-news">${rivalText(s)}</p>` : ''}
         ${s.event?.id === 'lemons' || (s.event?.id === 'deal' && s.event.yes) ? '' : news()}
-        <div class="m-ads"><span>📣 פרסום</span>${s.ad ? `<b>${ADS[s.ad.id].icon} ${ADS[s.ad.id].name} עובד ${s.ad.left === 1 ? 'היום, יום אחרון' : `עוד ${s.ad.left} ימים`}</b>` : Object.entries(ADS).map(([k, a]) => `<button data-act="ad-${k}" class="${p.ad === k ? 'on' : ''}" aria-pressed="${p.ad === k}" ${E.canAdvertise(s, k) ? '' : 'disabled'}>${a.icon} ${a.name}<small>+${a.boost * 100}% אנשים<br>${a.days > 1 ? `${a.days} ימים` : 'יום אחד'}</small><em>${a.price} ₪</em></button>`).join('')}</div>
+        <div class="m-ads"><span>📣 פרסום</span>${s.ad ? `<b>${ADS[s.ad.id].icon} ${ADS[s.ad.id].name} עובד ${s.ad.left === 1 ? 'היום, יום אחרון' : `עוד ${s.ad.left} ימים`}</b>` : Object.entries(ADS).map(([k, a]) => `<button data-act="ad-${k}" class="${p.ad === k ? 'on' : ''}" aria-pressed="${p.ad === k}" ${E.canAdvertise(s, k) ? '' : 'disabled'}>${a.icon} ${a.name}<small class="${E.adBoost(s, k) < a.boost ? 'tired' : ''}">+${Math.round(E.adBoost(s, k) * 100)}% אנשים<br>${a.days > 1 ? `${a.days} ימים` : 'יום אחד'}</small><em>${a.price} ₪</em></button>`).join('')}</div>
         ${C.ids(n).length === 1 && C.free(n) >= C.setup(n) + 20 ? `<p class="m-news down"><i>🗺️</i>יש מספיק כסף לדוכן בעיר נוספת, ב־${C.setup(n)} ₪. פותחים אותו במפה.</p>` : ''}
+        ${Object.keys(ADS).filter(k => !s.ad && E.adRest(s, k)).length ? `<small class="m-units">😴 שחיקה בפרסום: ${Object.keys(ADS).filter(k => E.adRest(s, k)).map(k => `${ADS[k].name} יחזור לכוחו בעוד ${E.adRest(s, k)} ימים`).join(', ')}</small>` : ''}
         <div class="n-go"><button class="shop-go" data-act="map">${C.ids(n).length > 1 ? '📋 הדוכנים' : '🗺️ מפה'}</button><button class="main" data-act="recipe">למתכון ולמחיר</button></div>`;
       return `
         <div class="m-where"><button class="soft" data-act="back">→ חזרה</button><span><b>${L.icon} ${L.name}</b> ${SKIES[w.sky].icon} ${w.temp}°${L.indoor ? ' ממוזג' : ''}${p.ad || s.ad ? ` ${ADS[p.ad || s.ad.id].icon}` : ''}${s.event ? ` ${EVENTS[s.event.id].icon}` : ''}</span></div>
@@ -126,6 +132,7 @@ export async function regular(world, panel, hud, toMap) {
     }, act => {
       if (act === 'open') { happy(); return act; }
       if (act === 'map') { pop(2); return act; }
+      if (act === 'shop') { pop(3); return act; }
       if (act.startsWith('stand-')) { if (act.slice(6) === s.city) return; pop(4); return act; }
       if (act === 'recipe' || act === 'back') { recipe = act === 'recipe'; pop(3); panel.scrollTop = 0; return; }
       if (act === 'tip') { const { lemon, sugar, ice } = E.advice(s, E.places(s)[p.place], f); Object.assign(p, { lemon, sugar, ice }); E.refit(s); gear(); keep(); pop(6); return; }
@@ -136,6 +143,7 @@ export async function regular(world, panel, hud, toMap) {
       if (m[1] === 'staff') s.crew = p.staff;
       E.refit(s); keep(); gear(); pop(p[m[1]] % 9);
     });
+    if (act !== 'shop') return act; await morningShop(); }
   }
 
   function placeName(id) { const L = E.places(s).find(x => x.id === id); return `${L.icon} ${L.name}`; }
@@ -157,51 +165,77 @@ export async function regular(world, panel, hud, toMap) {
     keep(); showHud();
   }
 
-  /* ---------- יום: מציגים את מה שהחוקים כבר חישבו ---------- */
-  function day(list) {
-    const r = s.report, SEC = 45, every = Math.max(1, Math.ceil(list.length / 28)), walkers = [];
-    world.view('day'); world.weather(s.weather.sky);
-    const wrong = s.weather.sky !== s.forecast.sky || Math.abs(s.weather.temp - s.forecast.temp) > 3;
-    panel.innerHTML = `<div class="forecast"><span class="big-icon">${SKIES[s.weather.sky].icon}</span><div><b>${C.ids(n).length > 1 ? `${E.cityOf(s).name}: ` : ''}${SKIES[s.weather.sky].name}, ${s.weather.temp}°</b><small>${wrong ? 'התחזית טעתה היום!' : 'בדיוק כמו בתחזית'}</small></div><button class="soft speed" aria-pressed="false">×2 מהר</button><button class="soft skip">לערב</button></div>
-      <div class="bar"><i></i></div><div class="live"><span>🥤 נמכרו<b id="d-sold">0</b></span><span>📦 נשארו<b id="d-left">${r.made - (r.given || 0)}</b></span><span>🪙 הכנסות<b id="d-in">0</b></span></div><p class="quote" aria-live="polite">נוגעים בלקוח כדי לשמוע מה הוא חושב</p>`;
-    const stock = r.made - (r.given || 0);
-    let speed = 1;
-    const fast = panel.querySelector('.speed'), bar = panel.querySelector('.bar i'), quote = panel.querySelector('.quote');
+  /* ---------- יום: מציגים את מה שהחוקים כבר חישבו. כמה דוכנים: לוח חי של כולם, ונגיעה בשורה מעבירה אליו את המצלמה ---------- */
+  function day(crowds) {
+    const SEC = 45, all = Object.entries(crowds).map(([id, list]) => {
+      const st = n.stands[id], r = st.report;
+      return { id, st, r, list, next: 0, sold: 0, stock: r.made - (r.given || 0), every: Math.max(1, Math.ceil(list.length / 28)), spent: r.cost + r.rent + r.ad + r.wage + r.boss - (r.orderPay || 0) };
+    });
+    const dash = all.length > 1, walkers = [], $ = q => panel.querySelector(q);
+    let cur = all.find(x => x.id === n.watch), speed = 1, skip = false;
+    const sky = st => `${SKIES[st.weather.sky].icon} ${st.weather.temp}°`, wrong = s.weather.sky !== s.forecast.sky || Math.abs(s.weather.temp - s.forecast.temp) > 3;
+    const buttons = '<button class="soft speed" aria-pressed="false">×2 מהר</button><button class="soft skip">לערב</button>';
+    panel.innerHTML = dash
+      ? `<div class="forecast"><div><small>הרשת, עד עכשיו</small><b class="d-sum" id="d-sum"></b></div>${buttons}</div><div class="bar"><i></i></div>
+      <div class="d-rows">${all.map(x => `<button data-row="${x.id}"><i>${city(x.id).icon}</i><span><b>${city(x.id).name}</b> <small>${sky(x.st)} ${x.r.boss ? BOSSES[x.st.boss.id].icon : '🙋'}</small><em class="d-stock"><u></u></em><small class="d-say">&nbsp;</small></span><span class="d-num"><b></b><small></small></span></button>`).join('')}</div>
+      <p class="quote">נוגעים בדוכן כדי לראות אותו</p>`
+      : `<div class="forecast"><span class="big-icon">${SKIES[s.weather.sky].icon}</span><div><b>${C.ids(n).length > 1 ? `${E.cityOf(s).name}: ` : ''}${SKIES[s.weather.sky].name}, ${s.weather.temp}°</b><small>${wrong ? 'התחזית טעתה היום!' : 'בדיוק כמו בתחזית'}</small></div>${buttons}</div>
+      <div class="bar"><i></i></div><div class="live"><span>🥤 נמכרו<b id="d-sold">0</b></span><span>📦 נשארו<b id="d-left">${cur.stock}</b></span><span>🪙 הכנסות<b id="d-in">0</b></span></div><p class="quote" aria-live="polite">נוגעים בלקוח כדי לשמוע מה הוא חושב</p>`;
+    const fast = $('.speed'), bar = $('.bar i'), quote = $('.quote'), base = n.report.before - n.report.out + all.reduce((v, x) => v + (x.r.orderPay || 0), 0);
     fast.onclick = () => { speed = speed === 1 ? 2 : 1; world.speed(speed); fast.classList.toggle('on', speed === 2); fast.setAttribute('aria-pressed', speed === 2); };
-    const base = n.report.before - n.report.out + (r.orderPay || 0);
-    let skip = false;
-    panel.querySelector('.skip').onclick = () => { skip = true; };
-    showHud(base, r.repBefore);
+    $('.skip').onclick = () => { skip = true; };
+    const income = () => all.reduce((v, x) => v + x.sold * x.r.price, 0);
+    const show = x => {
+      if (dash) {
+        const row = $(`[data-row=${x.id}]`), left = x.stock - x.sold, gain = x.sold * x.r.price - x.spent;
+        row.querySelector('u').style.transform = `scaleX(${x.stock ? left / x.stock : 0})`; row.classList.toggle('out', !left);
+        row.querySelector('.d-num b').textContent = money(gain); row.querySelector('.d-num b').className = gain < 0 ? 'minus' : 'plus';
+        row.querySelector('.d-num small').textContent = left ? `נמכרו ${x.sold} מתוך ${x.stock}` : 'הכול נמכר!';
+        const sum = all.reduce((v, y) => v + y.sold * y.r.price - y.spent, 0); $('#d-sum').textContent = money(sum); $('#d-sum').classList.toggle('minus', sum < 0);
+      } else { $('#d-sold').textContent = x.sold; $('#d-left').textContent = x.stock - x.sold; $('#d-in').textContent = num(x.sold * x.r.price); }
+      if (x === cur) world.level(x.stock ? (x.stock - x.sold) / x.stock : 0);
+      showHud(base + income(), cur.r.repBefore);
+    };
+    const count = (x, c) => { if (c.result === 'sold') { x.sold++; show(x); } };
+    // המצלמה עוברת לדוכן אחר. מי שעמד בתור בדוכן הקודם נספר מיד
+    const look = x => {
+      for (const k of walkers) if (!k.done) count(cur, k.c);
+      walkers.length = 0; cur = x; n.watch = x.id; use(x.id); world.clear(); dress(); world.view('day'); show(x);
+      panel.querySelectorAll('[data-row]').forEach(b => { b.classList.toggle('on', b.dataset.row === x.id); b.setAttribute('aria-pressed', b.dataset.row === x.id); });
+    };
+    panel.querySelectorAll('[data-row]').forEach(b => { b.onclick = () => { if (b.dataset.row !== cur.id) { pop(4); look(all.find(x => x.id === b.dataset.row)); } }; });
+    all.forEach(show); look(cur);
     return new Promise(done => {
-      let t = 0, last = performance.now(), next = 0, sold = 0;
-      const count = c => { if (c.result !== 'sold') return; sold++; panel.querySelector('#d-sold').textContent = sold; panel.querySelector('#d-left').textContent = stock - sold; world.level((stock - sold) / stock); panel.querySelector('#d-in').textContent = num(sold * r.price); showHud(base + sold * r.price, r.repBefore); };
+      let t = 0, last = performance.now();
       (function frame(now) {
         if (skip) { world.speed(1); return done(); }
         t += Math.min(0.25, (now - last) / 1000) * speed * (import.meta.env.DEV && window.TEST_SPEED || 1); last = now;
-        while (next < list.length && t >= next / list.length * SEC) {
-          const c = list[next];
-          if (next % every === 0) {
-            const w = world.walker(next * 7 + s.day), sayIt = SAY[c.say];
+        for (const x of all) while (x.next < x.list.length && t >= x.next / x.list.length * SEC) {
+          const c = x.list[x.next], shown = x.next % x.every === 0;
+          if (shown && dash) $(`[data-row=${x.id}] .d-say`).textContent = SAY[c.say];
+          if (shown && x === cur) {
+            const w = world.walker(), sayIt = SAY[c.say];
             w.el.onclick = () => { quote.textContent = `"${sayIt}"`; w.bubble(sayIt, c.result === 'sold' ? 'ok' : 'bad'); };
             walkers.push({ w, c, from: t, stop: c.result === 'sold' ? 3.5 : 1.3 });
-          } else count(c);
-          next++;
+          } else count(x, c);
+          x.next++;
         }
         for (let i = walkers.length - 1; i >= 0; i--) {
-          const k = walkers[i], age = t - k.from, at = 2.6;
+          const k = walkers[i], age = t - k.from, at = 2.6, tally = () => { k.done = true; count(cur, k.c); };
           k.w.at(age < at ? age / at / 2 : age < at + k.stop ? 0.5 : 0.5 + (age - at - k.stop) / at / 2);
           // בדוכן: מוזגים, משלמים, שותים ומגיבים. מי שלא קנה מגיב מיד
           const buys = k.c.result === 'sold', do1 = (step, when, f) => { if (age > at + when && (k.step || 0) < step) { k.step = step; f(); } };
-          if (buys) { do1(1, 0, () => k.w.serve()); do1(2, 1.35, () => { k.w.pay(); coin(); count(k.c); }); do1(3, 1.6, () => k.w.drink(k.c.say !== 'perfect' ? 'bad' : k.c.sat > 85 ? 'love' : 'ok')); }
-          do1(4, buys ? 2.55 : 0.15, () => { if (!buys) { count(k.c); k.w.react('bad'); } k.w.bubble(SAY[k.c.say], buys ? 'ok' : 'bad'); });
+          if (buys) { do1(1, 0, () => k.w.serve()); do1(2, 1.35, () => { k.w.pay(); coin(); tally(); }); do1(3, 1.6, () => k.w.drink(k.c.say !== 'perfect' ? 'bad' : k.c.sat > 85 ? 'love' : 'ok')); }
+          do1(4, buys ? 2.55 : 0.15, () => { if (!buys) { tally(); k.w.react('bad'); } k.w.bubble(SAY[k.c.say], buys ? 'ok' : 'bad'); });
           if (age > at * 2 + k.stop) { k.w.remove(); walkers.splice(i, 1); }
         }
         bar.style.transform = `scaleX(${Math.min(1, t / (SEC + 9))})`;
-        if (next >= list.length && !walkers.length) { world.speed(1); return done(); }
+        if (all.every(x => x.next >= x.list.length) && !walkers.length) { world.speed(1); return done(); }
         requestAnimationFrame(frame);
       })(last);
     });
   }
+  function money(v) { return `\u200e${v < 0 ? '−' : v ? '+' : ''}${num(Math.abs(v))} ₪`; }
 
   /* ---------- ערב ---------- */
   async function evening() {
@@ -215,8 +249,9 @@ export async function regular(world, panel, hud, toMap) {
       if (act === 'log') { await journal(panel, n); continue; }
       if (!many) { await shop(); continue; }
       // נכנסים לסיכום של דוכן אחד. דוכן שהיה סגור נפתח ישר בחנות
-      use(act); world.clear(); dress(); showHud(); panel.scrollTop = 0;
-      if (!s.report) { await shop(); continue; }
+      const direct = act.startsWith('shop-');
+      use(act.replace('shop-', '')); world.clear(); dress(); showHud(); panel.scrollTop = 0;
+      if (direct || !s.report) { await shop(); continue; }
       while (await summary(false, true) === 'shop') await shop();
     }
     panel.classList.remove('night');
@@ -236,10 +271,10 @@ export async function regular(world, panel, hud, toMap) {
     const done = screen(panel, () => `
       <div class="n-top"><span>יום ${n.day} הסתיים</span><span>${r.rows.length > 1 ? `${r.rows.length} דוכנים` : ''}</span></div>
       <div class="n-hero ${r.sum < 0 ? 'loss' : ''}"><small>${r.sum < 0 ? 'הרשת הפסידה היום' : 'הרשת הרוויחה היום'}</small><strong><span data-count="${Math.abs(r.sum)}">${num(Math.abs(r.sum))}</span> ₪</strong></div>
-      <div class="n-rows">${r.rows.map(x => { const st = n.stands[x.id], last = st.log?.[0], up = Object.keys(UPGRADES).filter(k => E.nextPrice(st, k) <= n.cash).length;
-        return `<button data-act="${x.id}"><i>${city(x.id).icon}</i><span><b>${city(x.id).name} ${'⭐'.repeat(C.starsIn(n, x.id))}</b><small>${last ? did(st, last) : ''}</small></span><em>${x.kind === 'self' || x.kind === 'boss' ? signed(x.profit) : '💤'}<small>${up ? `🛒 ${up} שדרוגים` : 'לפרטים'}</small></em></button>`; }).join('')}</div>
+      <div class="n-rows">${r.rows.map(x => { const st = n.stands[x.id], last = st.log?.[0];
+        return `<div><button data-act="${x.id}"><i>${city(x.id).icon}</i><span><b>${city(x.id).name} ${'⭐'.repeat(C.starsIn(n, x.id))}</b><small>${last ? did(st, last) : ''}</small>${st.report && E.tired(st, E.places(st).find(L => L.id === st.report.place)) ? `<small class="tired">😴 שחיקה: מחר ${Math.round(E.tired(st, E.places(st).find(L => L.id === st.report.place)) * 100)}% פחות אנשים שם</small>` : ''}</span><em>${x.kind === 'self' || x.kind === 'boss' ? signed(x.profit) : '💤'}<small>לפרטים</small></em></button><button class="b-shop" data-act="shop-${x.id}" aria-label="שדרוגים: ${city(x.id).name}">🛒${ready(n, st)}<small>שדרוגים</small></button></div>`; }).join('')}</div>
       ${extras()}
-      <div class="n-go"><button class="shop-go small" data-act="log">📒 יומן</button><button class="shop-go small" data-act="net">🏙️ שיפורים</button><button class="main" data-act="next">ליום הבא</button></div>`,
+      <div class="n-go"><button class="shop-go small" data-act="log">📒 יומן</button><button class="shop-go small" data-act="net">🏙️ הרשת</button><button class="main" data-act="next">ליום הבא</button></div>`,
     act => { pop(3); return act; });
     if (first) countUp();
     return done;
@@ -261,6 +296,8 @@ export async function regular(world, panel, hud, toMap) {
       <div class="n-two"><section><h3>💛 מוניטין ${Math.round(r.repAfter)} ${d ? `<b class="${d < 0 ? 'minus' : 'plus'}" dir="ltr">${d > 0 ? '▲' : '▼'} ${Math.abs(d)}</b>` : ''}</h3><div class="n-bar"><i style="--to:${r.repAfter / 100}"></i></div></section>
       <section><h3>${'⭐'.repeat(have)}${have < goals.length ? ` ${num(s.earned)} מתוך ${num(goal)} ₪` : ' כל הכוכבים!'}</h3><div class="n-bar gold"><i style="--to:${Math.min(1, Math.max(0, s.earned) / goal)}"></i></div></section></div>
       ${part ? '' : extras()}
+      ${r.weary ? `<p class="n-say"><span>😴</span>${Math.round(r.weary * 100)}% מהאנשים לא באו, כי הדוכן עמד כאן כמה ימים ברצף.</p>` : ''}
+      ${wearBox(s)}
       ${r.lost ? `<p class="n-say"><span>🥊</span>הדוכן ממול מכר ב־${r.lost} ₪ והייתם יקרים ממנו, אז חלק מהאנשים הלכו אליו.</p>` : ''}
       ${r.orderFail ? `<p class="n-say"><span>🎂</span>ההזמנה לא הייתה מוכנה, והמוניטין ירד ב־${EVENT.fail}.</p>` : ''}
       ${r.event === 'critic' && r.made ? `<p class="n-say"><span>🧐</span>${r.critic > 0 ? `המבקרת התלהבה! עוד ${r.critic} מוניטין.` : r.critic < 0 ? `המבקרת התאכזבה. המוניטין ירד ב־${-r.critic}.` : 'המבקרת אמרה: בסדר, לא יותר.'}</p>` : ''}
@@ -282,7 +319,7 @@ export async function regular(world, panel, hud, toMap) {
   function shop() {
     let bought = '';
     // כמה כוסות הכסף שנשאר יאפשר מחר, באותו מקום
-    const short = () => { const t = { ...s, event: null, crew: undefined, plan: { ...s.plan, ad: null } }; E.refit(t); const n = E.maxCups(t); return n < E.fullCapacity(s) ? `<p class="m-limit">💰 הכסף שנשאר מספיק למחר לכ־${n} כוסות (${E.places(s)[t.plan.place].name}).</p>` : ''; };
+    const short = () => { const t = { ...s, event: null, crew: undefined, plan: { ...s.plan, ad: null } }; E.refit(t); const max = E.maxCups(t); return max < E.fullCapacity(s) ? `<p class="m-limit">💰 הכסף שנשאר מספיק ${n.phase === 'morning' ? 'היום' : 'למחר'} לכ־${max} כוסות (${E.places(s)[t.plan.place].name}).</p>` : ''; };
     return screen(panel, () => `
       <div class="n-top"><span>שדרוגים${C.ids(n).length > 1 ? `: ${E.cityOf(s).name}` : ' לדוכן'}</span><span>🥤 עד ${E.fullCapacity(s)} כוסות ביום</span></div>
       ${short()}

@@ -1,5 +1,5 @@
 // החוקים של המצב הרגיל. בלי DOM ובלי ציור. rnd מגיע מבחוץ, כדי שאפשר יהיה לבדוק
-import { START, BASE_CAPACITY, PRICES, LIMITS, SKIES, CITIES, PERKS, UPGRADES, ADS, EVENT, EVENTS, WAGE, STAND_PAYS } from './data.js';
+import { START, BASE_CAPACITY, PRICES, LIMITS, SKIES, CITIES, PERKS, UPGRADES, ADS, TIRED, WORN, EVENT, EVENTS, WAGE, STAND_PAYS } from './data.js';
 
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -126,11 +126,22 @@ export function refit(s) {
   fitPlan(s);
 }
 
+// איזה חלק מהאנשים הלך כי ראו את הדוכן יותר מדי ימים ברצף, וכמה הפרסום באמת מוסיף
+export const tired = (s, place) => Math.max(0, (s.tired?.[place.id] || 0) - TIRED.free) * TIRED.step;
+export const adBoost = (s, ad) => ADS[ad].boost * (s.ad ? s.ad.k ?? 1 : WORN.cut ** (s.worn?.[ad]?.n || 0));
+// כמה ימי מנוחה עד שהמקום או הפרסום חוזרים לכוחם. soon: עוד יום כאן והשחיקה מתחילה
+export const restDays = (s, place) => Math.max(0, Math.ceil(((s.tired?.[place.id] || 0) - TIRED.free) / TIRED.rest));
+export const adRest = (s, ad) => (s.worn?.[ad] ? WORN.rest - s.worn[ad].rest : 0);
+export const soon = (s, place) => s.tired?.[place.id] === TIRED.free;
+function wear(s, place) {
+  s.tired = Object.fromEntries(places(s).map((L, i) => [L.id, i && clamp((s.tired?.[L.id] || 0) + (L === place ? 1 : -TIRED.rest), 0, TIRED.max)]).filter(x => x[1]));
+  for (const [id, w] of Object.entries(s.worn || {})) { w.rest = s.ad?.id === id ? 0 : w.rest + 1; if (w.rest >= WORN.rest) delete s.worn[id]; }
+}
 export const pricier = (s, price) => !!s.rival && price > s.rival;      // יקרים מהדוכן ממול
 export const interested = (s, place, sky, ad = s.ad?.id || s.plan.ad, price = s.plan.price) => {
   const w = weatherAt(place, sky);
   return Math.round((place.crowd * SKIES[w.sky].crowd * (0.5 + (w.temp - 16) / 20) * (0.6 + 0.8 * s.rep / 100) * (s.up.sign ? 1.2 : 1) * (s.reach || 1) + (isEvent(s, 'bus', place) ? EVENT.bus : 0))
-    * (ad ? 1 + ADS[ad].boost : 1) * (isEvent(s, 'rival', place) ? EVENT.rival : 1) * (pricier(s, price) ? 1 - cityOf(s).rival : 1));
+    * (ad ? 1 + adBoost(s, ad) : 1) * (1 - tired(s, place)) * (isEvent(s, 'rival', place) ? EVENT.rival : 1) * (pricier(s, price) ? 1 - cityOf(s).rival : 1));
 };
 
 // כמה צפוי למכור במחיר מסוים. 1.2: הפיזור של התקציב בין הלקוחות
@@ -151,7 +162,7 @@ export function openDay(s, rnd = Math.random) {
   const before = s.cash, repBefore = s.rep, made = p.cups, cost = Math.round(made * unit);
   const diff = { lemon: p.lemon - love.lemon, sugar: p.sugar - love.sugar, ice: p.ice - idealIce(w.temp) };
   const taste = Math.max(0, 100 - (16 * Math.abs(diff.lemon) + 16 * Math.abs(diff.sugar) + 18 * Math.abs(diff.ice)) * (place.picky || 1));
-  if (ad) s.ad = { id: p.ad, left: ADS[p.ad].days };
+  if (ad) { s.ad = { id: p.ad, left: ADS[p.ad].days, k: adBoost(s, p.ad) / ADS[p.ad].boost }; (s.worn ||= {})[p.ad] = { n: Math.min(WORN.max, (s.worn[p.ad]?.n || 0) + 1), rest: 0 }; }
   // הזמנה מראש יוצאת ראשונה, ומה שנשאר נמכר בדוכן
   const order = ordered(s), orderFail = order > made, given = orderFail ? 0 : order, orderPay = given ? s.event.pay : 0, stock = made - given;
   // הלקוחות מתחלקים בין כל מה שלא מדויק, לא רק הבעיה הגדולה
@@ -175,12 +186,14 @@ export function openDay(s, rnd = Math.random) {
   if (wanted) s.rep += (satisfaction / wanted - s.rep) * 0.25;
   const critic = isEvent(s, 'critic') && made ? (taste >= 85 ? EVENT.critic : taste < 60 ? -EVENT.critic : 0) : 0;
   s.rep = clamp(s.rep + critic - (orderFail ? EVENT.fail : 0), 0, 100);
+  const weary = tired(s, place);
+  wear(s, place);
   // כל מי ששתה מספר בדיוק מה חסר ומה מיותר, ולכן אחרי יום אחד ההמלצה למקום מדויקת
   if (count.sold) (s.learned ||= {})[place.id] = { lemon: love.lemon, sugar: love.sugar };
   if (s.ad && !--s.ad.left) s.ad = null;
   if (s.cheap) s.cheap--;
   s.report = {
-    ...count, visitors: customers.length, made, left, income, cost, rent: place.rent, refund, before, price: p.price, ad, wage, given, orderPay, orderFail, critic, event: s.event?.id || null, lost: pricier(s, p.price) ? s.rival : 0,
+    ...count, visitors: customers.length, made, left, income, cost, rent: place.rent, refund, before, price: p.price, ad, wage, given, orderPay, orderFail, critic, event: s.event?.id || null, lost: pricier(s, p.price) ? s.rival : 0, weary,
     profit: income + orderPay + refund - cost - place.rent - ad - wage, repBefore, repAfter: s.rep, taste, say, diff
   };
   s.report.hint = hint(s.report);
@@ -190,7 +203,7 @@ export function openDay(s, rnd = Math.random) {
 
 // יום שהדוכן סגור: הזמן עובר גם על הפרסום ועל המבצע
 export function skipDay(s) {
-  s.was = prices(s); s.report = null; s.phase = 'evening';
+  s.was = prices(s); s.report = null; s.phase = 'evening'; wear(s);
   if (s.ad && !--s.ad.left) s.ad = null;
   if (s.cheap) s.cheap--;
 }

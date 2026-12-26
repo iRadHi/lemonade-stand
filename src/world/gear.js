@@ -15,8 +15,8 @@ const ITEMS = {
     const R = rng(5); for (let i = 0; i < 16; i++) add(box(0.075, 0.075, 0.075, 0.015), i % 3 ? '#e4f8ff' : '#bfe8fa', [x - 0.21 + (i % 6) * 0.085, 0.39 + R() * 0.03, z - 0.1 + (i / 6 | 0) * 0.1], [R() * 2, R() * 2, 0]);
     for (const [d, c] of [[-0.12, '#ffd42e'], [0.1, '#ff8a5c']]) { add(rod(0.035, 0.035, 0.17, 10), c, [x + d, 0.46, z], [0.15, 0, d]); add(rod(0.015, 0.02, 0.05, 8), '#ffffff', [x + d, 0.565, z + 0.015], [0.15, 0, d]); }
   } },
-  music: { at: SPEAKER.toArray(), build({ add }) {
-    for (const s of [-1, 1]) { const x = s * 1.08, y = 1.62; add(box(0.23, 0.34, 0.18, 0.03), '#3b3f58', [x, y, 0.47]); for (const [dy, r] of [[-0.06, 0.082], [0.095, 0.045]]) { add(rod(r, r, 0.02, 18), '#ffc928', [x, y + dy, 0.563], [Math.PI / 2, 0, 0]); add(rod(r * 0.8, r * 0.8, 0.025, 18), '#23263a', [x, y + dy, 0.565], [Math.PI / 2, 0, 0]); add(ball(r * 0.35, 10, 8), '#e2574c', [x, y + dy, 0.575]); } }
+  music: { at: SPEAKER.toArray(), build({ add }, n, map) {
+    for (const s of [-1, 1]) { const x = s * (map.stand > 1 ? 1.27 : 1.08), y = 1.62; add(box(0.23, 0.34, 0.18, 0.03), '#3b3f58', [x, y, 0.47]); for (const [dy, r] of [[-0.06, 0.082], [0.095, 0.045]]) { add(rod(r, r, 0.02, 18), '#ffc928', [x, y + dy, 0.563], [Math.PI / 2, 0, 0]); add(rod(r * 0.8, r * 0.8, 0.025, 18), '#23263a', [x, y + dy, 0.565], [Math.PI / 2, 0, 0]); add(ball(r * 0.35, 10, 8), '#e2574c', [x, y + dy, 0.575]); } }
   } },
   sign: { at: [1.8, 2.2, -0.7], build({ add, root }) {
     add(rod(0.022, 0.03, 2.75, 8), '#fffaf0', [1.55, 1.37, -0.75]); add(rod(0.2, 0.24, 0.08, 16), '#5b6470', [1.55, 0.04, -0.75]);
@@ -100,7 +100,7 @@ export function gear() {
       const fresh = have ? Object.keys(ITEMS).filter(id => (map[id] || 0) > (have[id] || 0)) : []; have = { ...map };
       root.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material.map) { o.material.map.dispose(); o.material.dispose(); } }); root.clear(); ticks = [];
       const P = [], A = [], kit = { P, A, root, add: (g, c, p, r, s) => P.push({ g, c, p, r, s }) };
-      for (const id in ITEMS) if (map[id]) { const t = ITEMS[id].build(kit, map[id]); if (t) ticks.push(t); }
+      for (const id in ITEMS) if (map[id]) { const t = ITEMS[id].build(kit, map[id], map); if (t) ticks.push(t); }
       if (P.length) root.add(mesh(fuse(P), solid)); if (A.length) root.add(mesh(fuse(A, { sway: true }), windy));
       return fresh.map(id => ITEMS[id].at);
     },

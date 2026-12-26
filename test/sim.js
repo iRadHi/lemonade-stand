@@ -13,17 +13,19 @@ export const BOTS = {
     shop(s, ['sign', 'juicer', 'helper'], 150);
     if (E.needsAnswer(s)) E.answer(s, s.event.id === 'order' && s.event.cups < 25);
     // הולך לפי ההמלצה שבמסך, ומתקדם למקום הבא כשיש כסף
-    const f = s.forecast, place = s.cash > 250 ? 2 : s.cash > 110 ? 1 : 0, L = E.advice(s, E.places(s)[place], f);
-    // כמות ומחיר: מתחיל זהיר, ומשנה לפי הרמז של אתמול באותו מקום
-    const mem = (s.mem ||= {})[place] ||= { cups: 30, price: 4 + (place > 1) }, r = s.last;
-    if (r && r.place === place) {
-      if (r.hint === 'soldout' || r.hint === 'queue') { mem.cups += 15; if (r.hint === 'queue') mem.price++; }
-      if (r.hint === 'left') mem.cups -= 10;
-      if (r.hint === 'pricey') mem.price--;
-      if (r.hint === 'good') mem.price++;
+    const f = s.forecast, top = s.cash > 250 ? 2 : s.cash > 110 ? 1 : 0, place = top && E.tired(s, E.places(s)[top]) > 0 ? top - 1 : top, L = E.advice(s, E.places(s)[place], f);
+    // כמות ומחיר: מתחיל זהיר, וזוכר לכל מקום מה הרמז אמר עליו
+    const of = i => (s.mem ||= {})[i] ||= { cups: 30, price: 4 + (i > 1) }, r = s.last, mem = of(place);
+    if (r) {
+      const was = of(r.place);
+      if (r.hint === 'soldout' || r.hint === 'queue') { was.cups += 15; if (r.hint === 'queue') was.price++; }
+      if (r.hint === 'left') was.cups -= 10;
+      if (r.hint === 'pricey') was.price--;
+      if (r.hint === 'good') was.price++;
+      s.last = null;
     }
     mem.cups = Math.max(10, Math.min(mem.cups, E.capacity(s)));
-    return { place, price: Math.max(2, Math.min(mem.price, s.rival || 99)), cups: Math.round(mem.cups * (f.sky === 'rain' ? 0.5 : 1)), lemon: L.lemon, sugar: L.sugar, ice: L.ice };
+    return { place, price: Math.max(2, Math.min(mem.price, s.rival || 99)), cups: Math.round(mem.cups * (f.sky === 'rain' ? 0.5 : 1) * (1 - E.tired(s, E.places(s)[place]))), lemon: L.lemon, sugar: L.sugar, ice: L.ice };
   },
   best(s) {
     shop(s, ['juicer', 'sign', 'helper', 'stand', 'cooler'], 60);
@@ -94,6 +96,29 @@ export function mature(who, up, place, runs = 150, city = 'home') {
     for (let d = 0; d < 20; d++) {
       if (who in BOTS) { C.enter(n, city); s.short = true; Object.assign(s.plan, BOTS[who](s, rnd)); E.fitPlan(s); s.ready = true; } else s.boss = { id: who, budget: 0 };
       C.openDay(n, rnd); if (s.report) { s.full = s.report.queue > 0; s.last = { place: s.plan.place, hint: s.report.hint }; } sum += n.report.sum; days++; C.nextDay(n, rnd);
+    }
+  }
+  return Math.round(sum / days);
+}
+// דוכן עם כל השדרוגים. lazy: תמיד קניון, טלוויזיה ומחיר 8. smart: בוחר כל יום מקום, מחיר ופרסום. אחרת: מנהל
+export function routine(who, city = 'home', runs = 12) {
+  const rnd = seeded(5); let sum = 0, days = 0;
+  for (let i = 0; i < runs; i++) {
+    const n = C.newNet(); n.cash = 9000; C.openStand(n, city, rnd); const s = n.stands[city], lazy = who === 'lazy'; s.up = { juicer: 3, helper: 2, stand: 2, sign: 1, music: 1, cooler: 1 }; s.rep = 70;
+    for (let d = 0; d < 30; d++) {
+      if (lazy || who === 'smart') {
+        C.enter(n, city); let b = null;
+        E.places(s).forEach((L, place) => {
+          if (lazy && place !== 3) return;
+          const { lemon, sugar, ice } = E.advice(s, L, s.forecast), w = E.weatherAt(L, s.forecast);
+          for (const ad of [null, ...Object.keys(ADS)]) if (!(ad && s.ad) && (!lazy || s.ad || ad === 'tv')) for (let price = lazy ? 8 : 4; price <= (lazy ? 8 : 11); price++) {
+            const plan = { ...s.plan, place, ad, price, lemon, sugar, ice }, sell = Math.min(E.expected(s, L, w, price, s.ad?.id || ad), E.capacity(s)), v = sell * (price - E.unitCost(plan, s)) - L.rent - (ad ? ADS[ad].price / ADS[ad].days : 0);
+            if (!b || v > b.v) b = { v, plan, cups: Math.ceil(sell * 1.05) };
+          }
+        });
+        s.plan = b.plan; s.want = lazy ? 999 : b.cups; E.refit(s); s.ready = true;
+      } else s.boss = { id: who, budget: 0 };
+      C.openDay(n, rnd); sum += n.report.sum; days++; C.nextDay(n, rnd);
     }
   }
   return Math.round(sum / days);

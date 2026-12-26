@@ -49,7 +49,7 @@ test('פרסום מושך יותר אנשים, עולה פעם אחת ונמשך
   const s = rich(3), L = PLACES[0], plain = E.interested(s, L, s.weather);
   s.plan.ad = 'radio';
   assert.equal(E.interested(s, L, s.weather), Math.round(plain * 1.5));
-  E.openDay(s, seeded(1)); assert.equal(s.report.ad, 100); assert.deepEqual(s.ad, { id: 'radio', left: 1 });
+  E.openDay(s, seeded(1)); assert.equal(s.report.ad, 100); assert.deepEqual(s.ad, { id: 'radio', left: 1, k: 1 });
   s.event = null; E.nextDay(s, seeded(1)); assert.equal(s.plan.ad, null);
   E.openDay(s, seeded(1)); assert.equal(s.report.ad, 0); assert.equal(s.ad, null);
 });

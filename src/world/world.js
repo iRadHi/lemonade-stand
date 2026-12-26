@@ -12,7 +12,7 @@ import { park, beach, mall } from './places.js';
 import { carmel } from './haifa.js';
 import { gate, reef, boulevard } from './cities.js';
 import { stand as makeStand, cup, CASH, SPOTS } from './stand.js';
-import { person } from './people.js';
+import { person, deal } from './people.js';
 import { gear as makeGear, JUICER, SPEAKER } from './gear.js';
 import { weather as makeWeather, umbrella } from './weather.js';
 
@@ -138,8 +138,8 @@ export function createWorld(root) {
 
   /* ---------- לקוח ---------- */
   const active = new Set(), umbrellaMat = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.7 });
-  function walker(seed, first) {
-    const m = person(seed), taken = [...active].map(w => w.slot), free = [0, 1, 2].find(i => !taken.includes(i)), slot = first ? 0 : free ?? seed % 3, S = PLACES[slot], R = rng(seed * 31 + 5);
+  function walker(first) {
+    const seed = deal(), m = person(seed), taken = [...active].map(w => w.slot), free = [0, 1, 2].find(i => !taken.includes(i)), slot = first ? 0 : free ?? seed % 3, S = PLACES[slot], R = rng(seed * 31 + 5);
     const crowd = free === undefined && !first ? 0.35 : 0, from = new T.Vector3(3.9, 0, 1.35 + R() * 0.5), stop = new T.Vector3(S.x + crowd, 0, S.z + crowd), to = new T.Vector3(-3.9, 0, 1.75 + R() * 0.45);
     const c1 = new T.Vector3(stop.x + 0.9, 0, Math.max(1.1, S.z + 0.2)), c2 = new T.Vector3(stop.x + 0.15, 0, 2.05);
     const e = el('w-man', '<span class="w-bubble" hidden></span>', 'button'), b = e.firstChild; e.type = 'button'; e.setAttribute('aria-label', 'לקוח'); people.append(e);

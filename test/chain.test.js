@@ -4,7 +4,7 @@ import * as C from '../src/rules/chain.js';
 import * as E from '../src/rules/economy.js';
 import { BOSSES, CITIES, LOAN, LOG, MONTH, PERKS, SETUP } from '../src/rules/data.js';
 import { seeded } from './rnd.js';
-import { chainStats, mature } from './sim.js';
+import { chainStats, mature, routine } from './sim.js';
 
 const net = (cash = 60, cities = ['home'], seed = 1) => { const n = C.newNet(); n.cash = 1e5; cities.forEach(id => C.openStand(n, id, seeded(seed))); n.cash = cash; return n; };
 const plan = (n, id, p = {}) => { const s = C.enter(n, id); Object.assign(s.plan, p); if (p.cups !== undefined) s.want = p.cups; E.refit(s); s.ready = true; return s; };
@@ -133,4 +133,26 @@ test('תל אביב: מי שיקר מהדוכן ממול מאבד לקוחות, 
 });
 test('בכל עיר יש ארבעה מקומות, הראשון חינם, וגם מנהל מתחיל מרוויח בה', () => {
   for (const c of CITIES) { assert.equal(c.places.length, 4); assert.equal(c.places[0].rent, 0); assert.equal(new Set(c.places.map(p => p.id)).size, 4); assert.ok(mature('junior', {}, 0, 25, c.id) > 30, c.id); }
+});
+test('שדרוג בבוקר: רק ממה שפנוי, ובלי לפגוע בתוכנית של דוכן אחר', () => {
+  const n = net(300, ['home', 'haifa']), a = plan(n, 'home', { cups: 40 }), out = E.outlay(a), s = C.enter(n, 'haifa');
+  assert.ok(C.buyUpgrade(n, s, 'juicer')); assert.equal(n.cash, 180); assert.equal(s.cash, 180 - out); assert.equal(E.outlay(a), out);
+  n.cash = out + 100; C.enter(n, 'haifa'); assert.ok(!C.buyUpgrade(n, s, 'helper')); assert.equal(n.cash, out + 100);
+});
+test('מקום מתעייף בימים רצופים ומתאושש, והמקום הראשון לא מתעייף', () => {
+  const n = net(9000), rnd = seeded(2), s = n.stands.home, day = place => { s.event = null; plan(n, 'home', { place }); C.openDay(n, rnd); C.nextDay(n, rnd); }, at = i => Math.round(E.tired(s, E.places(s)[i]) * 100);
+  const seen = []; for (let i = 0; i < 6; i++) { day(3); seen.push(at(3)); } assert.deepEqual(seen, [0, 20, 40, 60, 60, 60]);
+  assert.equal(E.restDays(s, E.places(s)[3]), 2); day(0); assert.equal(at(3), 20); assert.equal(E.restDays(s, E.places(s)[3]), 1); day(0); assert.equal(at(3), 0); assert.equal(at(0), 0);
+  // מנהל שבוחר לבד עוזב מקום שנשחק, ומנהל שקבעו לו מקום נשאר
+  s.boss = { id: 'senior', budget: 0 }; s.event = null; s.tired = {}; const spot = () => E.places(s)[C.bossPlan(s, 9000).plan.place], best = spot();
+  s.tired = { [best.id]: 4 }; assert.notEqual(spot().id, best.id); s.boss.place = best.id; assert.equal(spot().id, best.id); s.boss = null; s.tired = {};
+  day(2); day(2); C.openDay(n, rnd); assert.equal(at(2), 0);          // יום סגור הוא גם מנוחה
+});
+test('פרסום חוזר נחלש, ואחרי שבוע בלעדיו חוזר לכוחו', () => {
+  const n = net(9000), rnd = seeded(2), s = n.stands.home, day = ad => { plan(n, 'home', { ad }); C.openDay(n, rnd); C.nextDay(n, rnd); };
+  day('paper'); assert.equal(E.adBoost(s, 'paper'), 0.125); assert.equal(E.adBoost(s, 'radio'), 0.5); day('paper'); assert.equal(E.adBoost(s, 'paper'), 0.0625);
+  for (let i = 0; i < 6; i++) day(null); assert.ok(E.adBoost(s, 'paper') < 0.25); day(null); assert.equal(E.adBoost(s, 'paper'), 0.25);
+});
+test('איזון: שגרה קבועה מרוויחה פחות ממנהל, ומי שמתכנן כל יום מרוויח הכי הרבה', () => {
+  for (const c of ['home', 'telaviv']) { const [lazy, boss, smart] = ['lazy', 'senior', 'smart'].map(w => routine(w, c, 6)); assert.ok(lazy < boss && smart > boss * 1.5, `${c} ${lazy} ${boss} ${smart}`); }
 });

@@ -59,6 +59,11 @@ export const ADS = {
   tv: { icon: '📺', name: 'טלוויזיה', price: 280, boost: 1, days: 3 }
 };
 
+// מקום מתעייף: free ימים רצופים בלי ירידה, ומשם כל יום מוריד step מהאנשים. סופרים עד max ימים. ביום בלי הדוכן חוזרים rest. המקום הראשון בכל עיר לא מתעייף
+export const TIRED = { free: 1, step: 0.2, max: 4, rest: 2 };
+// פרסום נשחק: כל קמפיין נוסף מאותו סוג חלש פי cut, עד max פעמים. אחרי rest ימים בלעדיו הוא שוב חדש
+export const WORN = { cut: 0.5, max: 3, rest: 7 };
+
 export const EVENT = { from: 3, chance: 0.6, lemon: 2.5, bus: 45, rival: 0.5, critic: 12, fail: 8, dealDays: 3, dealCut: 0.5 };
 export const EVENTS = {
   lemons: { icon: '🍋', name: 'לימונים יקרים' },

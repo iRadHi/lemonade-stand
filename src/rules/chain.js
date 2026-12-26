@@ -59,13 +59,13 @@ export function lineup(n) {
   });
 }
 
-/* ---------- היום: כל הדוכנים נפתחים יחד. מחזיר את הלקוחות של הדוכן שצופים בו ---------- */
+/* ---------- היום: כל הדוכנים נפתחים יחד. מחזיר את הלקוחות של כל דוכן פתוח ---------- */
 export function openDay(n, rnd = Math.random) {
   const list = lineup(n), before = n.cash, open = list.filter(r => r.plan), rows = [];
   // צופים בדוכן שהשחקן תכנן, ורק אם אין כזה בדוכן של מנהל
   const show = open.some(r => r.kind === 'self') ? open.filter(r => r.kind === 'self') : open;
   if (!show.some(r => r.id === n.watch)) n.watch = show[0]?.id || null;
-  let watched = [];
+  const crowds = {};
   for (const { id, kind, plan, cash } of list) {
     const s = n.stands[id];
     if (!plan) { E.skipDay(s); rows.push({ id, kind, profit: 0 }); continue; }
@@ -76,7 +76,7 @@ export function openDay(n, rnd = Math.random) {
     s.report.place = spot; s.report.boss = boss ? boss.wage : 0; s.report.profit = profit;
     s.earned += profit; s.top = Math.max(s.top, s.earned); n.cash += profit;
     rows.push({ id, kind, profit });
-    if (id === n.watch) watched = customers;
+    crowds[id] = customers;
   }
   rows.forEach(({ id, kind, profit }) => note(n, id, kind, profit));
   const sum = rows.reduce((v, r) => v + r.profit, 0);
@@ -87,7 +87,7 @@ export function openDay(n, rnd = Math.random) {
   if (n.cash < GRANDMA.below && (n.granny === null || n.day - n.granny >= GRANDMA.every)) { gift = GRANDMA.gift; n.cash += gift; n.granny = n.day; }
   n.report = { rows, sum, before, repaid, gift, out: open.reduce((v, r) => v + r.out, 0) };
   n.phase = 'evening'; share(n);
-  return watched;
+  return crowds;
 }
 // היומן של הדוכן: מה קרה בכל יום, מהחדש לישן
 function note(n, id, kind, profit) {
@@ -100,7 +100,13 @@ export function average(s, kind) { const list = (s.log || []).filter(x => x.kind
 export const preview = (n, id, boss = n.stands[id].boss) => lineup({ ...n, stands: { ...n.stands, [id]: { ...n.stands[id], ready: false, boss } } }).find(r => r.id === id);
 // בערב כל הקופה פנויה לכל דוכן
 function share(n) { ids(n).forEach(id => { n.stands[id].cash = n.cash; }); }
-export function buyUpgrade(n, s, up) { s.cash = n.cash; const ok = E.buyUpgrade(s, up); n.cash = s.cash; share(n); return ok; }
+// בבוקר אפשר לקנות רק ממה שפנוי אחרי התוכניות של הדוכנים האחרים
+export function buyUpgrade(n, s, up) {
+  const day = n.phase === 'morning', had = s.cash = day ? free(n, s.city) : n.cash, ok = E.buyUpgrade(s, up);
+  n.cash -= had - s.cash;
+  if (day) enter(n, s.city); else share(n);
+  return ok;
+}
 
 export const monthEnds = n => n.day % MONTH === 0;
 export function nextDay(n, rnd = Math.random) {

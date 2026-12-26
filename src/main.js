@@ -50,8 +50,8 @@ let open = false;
 async function visitors() {
   if (open) return;
   open = true;
-  for (let i = 0; app.classList.contains('at-home'); i++) {
-    const w = world.walker(i), on = () => app.classList.contains('at-home');
+  while (app.classList.contains('at-home')) {
+    const w = world.walker(), on = () => app.classList.contains('at-home');
     const go = (a, b) => new Promise(done => { const t0 = performance.now(); (function f(now) { if (!on()) return done(); const t = Math.min(1, Math.max(0, now - t0) / 2600); w.at(a + (b - a) * t); if (t < 1) requestAnimationFrame(f); else done(); })(t0); });
     await go(0, 0.5); if (!on()) break;
     w.order(); await wait(900); if (!on()) break;
