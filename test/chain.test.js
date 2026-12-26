@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as C from '../src/rules/chain.js';
 import * as E from '../src/rules/economy.js';
-import { BOSSES, LOAN, MONTH, PERKS, SETUP } from '../src/rules/data.js';
+import { BOSSES, LOAN, LOG, MONTH, PERKS, SETUP } from '../src/rules/data.js';
 import { seeded } from './rnd.js';
 import { chainStats, mature } from './sim.js';
 
@@ -40,7 +40,7 @@ test('יום משותף: הקופה משתנה בדיוק לפי סכום הדו
 test('דוכן בלי מנהל שלא נכנסו אליו סגור, ודוכן עם מנהל עובד', () => {
   const n = net(500, ['home', 'haifa']); plan(n, 'home'); assert.equal(C.lineup(n)[1].kind, 'closed');
   n.stands.haifa.boss = { id: 'junior', budget: 60 }; const row = C.lineup(n)[1]; assert.equal(row.kind, 'boss'); assert.ok(row.out <= 60 + BOSSES.junior.wage);
-  C.openDay(n, seeded(1)); assert.ok(n.stands.haifa.report.made > 0); assert.equal(n.stands.haifa.report.boss, 15);
+  C.openDay(n, seeded(1)); assert.ok(n.stands.haifa.report.made > 0); assert.equal(n.stands.haifa.report.boss, BOSSES.junior.wage);
   n.cash = 20; C.nextDay(n, seeded(1)); n.cash = 20; assert.equal(C.lineup(n)[1].kind, 'poor');
 });
 test('המנהל לא משנה את התוכנית של השחקן', () => {
@@ -89,9 +89,30 @@ test('שמירות ישנות: העונה, הכוכבים, המנהלים והק
   assert.deepEqual(C.ids(C.migrate(null, null, null)), []);
   const old = season('morning'); for (const k of ['city', 'tastes', 'learned', 'perks', 'event', 'ad', 'cheap']) delete old[k]; const n = C.migrate(old, null, null, seeded(1)); plan(n, 'home'); C.openDay(n, seeded(1)); assert.ok(Number.isFinite(n.cash));
 });
-test('איזון: כדאי להיכנס לדוכן בעצמך, אבל גם מנהל מרוויח', () => {
-  const up = { juicer: 1, sign: 1 }, [me, top, junior, senior] = ['learner', 'best', 'junior', 'senior'].map(w => mature(w, up, 1, 50));
-  assert.ok(junior > 20 && senior > junior && me > senior && top > me, `${me} ${top} ${junior} ${senior}`);
+test('המנהל בוחר מקום לבד, ואם קבעו לו מקום הוא נשאר בו', () => {
+  const n = net(2000), s = n.stands.home; Object.assign(s.up, { juicer: 3, helper: 2, stand: 1 }); s.forecast = { sky: 'sun', temp: 30 }; s.event = null; s.plan.place = 0;
+  s.boss = { id: 'senior', budget: 0 }; const free = C.lineup(n)[0]; assert.ok(free.plan.place > 0);
+  s.boss.place = 'home'; const fixed = C.lineup(n)[0]; assert.equal(fixed.plan.place, 0); assert.ok(free.gain >= fixed.gain);
+  assert.equal(s.plan.place, 0);
+});
+test('ביום שצפוי הפסד המנהל לא פותח ולא מקבל שכר, גם כשזה הדוכן היחיד', () => {
+  const n = net(2000), s = n.stands.home; s.forecast = s.weather = { sky: 'rain', temp: 17 }; s.event = null; s.rep = 10; s.boss = { id: 'senior', budget: 0, place: 'mall' };
+  assert.equal(C.lineup(n)[0].kind, 'rest'); C.openDay(n, seeded(1)); assert.equal(n.cash, 2000); assert.equal(n.watch, null); assert.equal(s.log[0].kind, 'rest');
+});
+test('המנהל שומר על תקציב היום, ותקציב גדול לא מוריד את הרווח הצפוי', () => {
+  for (let i = 1; i < 60; i++) { const n = net(3000, ['home'], i), s = n.stands.home; s.up = { juicer: i % 4, helper: i % 3 }; s.forecast = { sky: ['sun', 'rain', 'heat'][i % 3], temp: 17 + i % 20 }; let was = -1e9;
+    for (const budget of [60, 120, 250, 0]) { const r = C.preview(n, 'home', { id: i % 2 ? 'junior' : 'senior', budget }); if (budget && r.plan) assert.ok(r.out <= budget + BOSSES[i % 2 ? 'junior' : 'senior'].wage); if (r.gain !== undefined) { assert.ok(r.gain >= was); was = r.gain; } } }
+});
+test('היומן זוכר מה עשה כל דוכן, עד גבול הימים', () => {
+  const n = net(2000, ['home', 'haifa']), rnd = seeded(4); n.stands.haifa.boss = { id: 'junior', budget: 0 };
+  for (let d = 0; d < LOG + 5; d++) { if (d % 2) plan(n, 'home'); C.openDay(n, rnd); for (const r of n.report.rows) { const x = n.stands[r.id].log[0]; assert.equal(x.day, n.day); assert.equal(x.profit, r.profit); assert.equal(x.kind, r.kind); } C.nextDay(n, rnd); }
+  assert.equal(n.stands.home.log.length, LOG); assert.equal(C.average(n.stands.home, 'self').days, LOG / 2); assert.equal(C.average(n.stands.home, 'boss').days, 0);
+});
+test('איזון: מנהל משתלם בכל גודל של דוכן, מנוסה יותר ממתחיל, ומי שמשחק טוב מרוויח הרבה יותר', () => {
+  for (const [up, place] of [[{}, 0], [{ juicer: 1, sign: 1 }, 1], [{ juicer: 3, helper: 2, sign: 1, stand: 1 }, 2]]) {
+    const [me, top, junior, senior] = ['learner', 'best', 'junior', 'senior'].map(w => mature(w, up, place, 50));
+    assert.ok(junior > me * 0.6 && senior > junior && top > senior * 1.25, `${me} ${top} ${junior} ${senior}`);
+  }
 });
 test('איזון: דוכן שני בשבועיים הראשונים, וכל הכוכבים לוקחים יותר מחודש', () => {
   const s = chainStats('learner', 'junior', 90, 40); assert.ok(s.open <= 14, JSON.stringify(s)); assert.ok(Math.max(s.star.home3, s.star.haifa3) > MONTH, JSON.stringify(s)); assert.ok(s.got > 45, JSON.stringify(s));

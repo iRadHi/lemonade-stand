@@ -5,7 +5,7 @@ import { SKIES, CITIES, MONTH, UPGRADES, LIMITS, ADS, EVENT, EVENTS, WAGE, PRICE
 import { load, save } from '../save.js';
 import { pop, coin, happy } from '../audio.js';
 import { screen, dialog, num } from './dom.js';
-import { map, network, city, netHud } from './cities.js';
+import { map, board, journal, did, network, city, netHud } from './cities.js';
 
 const SAY = {
   perfect: '😍 מושלם!', lemonHigh: '😖 חמוץ מדי!', lemonLow: '😕 חסר לימון', sugarHigh: '😝 מתוק מדי!', sugarLow: '😕 לא מספיק מתוק',
@@ -40,24 +40,26 @@ export async function regular(world, panel, hud, toMap) {
 
   for (;;) {
     keep(); world.clear();
-    if (n.phase === 'morning') { await planDay(); const list = C.openDay(n); keep(); use(n.watch); dress(); await day(list); }
+    if (n.phase === 'morning') { await planDay(); const list = C.openDay(n); keep(); if (n.watch) { use(n.watch); dress(); await day(list); } }
     use(n.watch || C.ids(n)[0]); world.clear(); dress(); showHud();
     await evening();
     if (C.monthEnds(n)) await monthEnd();
     C.nextDay(n);
   }
 
-  // דוכן אחד: ישר לתכנון שלו. כמה דוכנים: דרך המפה, עד שפותחים את היום
+  // דוכן אחד: ישר לתכנון שלו. כמה דוכנים: דרך לוח הדוכנים, עד שפותחים את היום. בתכנון אפשר לעבור ישר לדוכן אחר
   async function planDay() {
-    let atMap = toMap || C.ids(n).length !== 1;
+    const many = () => C.ids(n).length > 1;
+    let at = toMap || !C.ids(n).length ? 'map' : many() ? 'board' : C.ids(n)[0];
     toMap = false;
     for (;;) {
-      let id = C.ids(n)[0];
-      if (atMap) { id = await map(panel, hud, n, keep); if (id === 'go') return; }
+      if (at === 'go') return;
+      if (at === 'map' || at === 'board') { at = await (at === 'map' ? map : board)(panel, hud, n, keep); continue; }
+      const id = at;
       use(id); C.enter(n, id); world.clear(); dress(); showHud(); panel.scrollTop = 0; keep();
       const act = await morning();
-      if (act === 'open') { s.ready = true; n.watch = id; keep(); if (C.ids(n).length === 1) return; }
-      atMap = true;
+      if (act === 'open') { s.ready = true; n.watch = id; keep(); if (!many()) return; }
+      at = act.startsWith('stand-') ? act.slice(6) : many() ? 'board' : 'map';
     }
   }
 
@@ -98,13 +100,14 @@ export async function regular(world, panel, hud, toMap) {
     return screen(panel, () => {
       const unit = E.unitCost(p, s), gain = p.price - unit, L = E.places(s)[p.place], own = E.level(s, 'helper'), order = E.ordered(s), w = E.weatherAt(L, f), tip = E.advice(s, L, f), why = recipe && limit(), exact = p.lemon === tip.lemon && p.sugar === tip.sugar && p.ice === tip.ice;
       if (!recipe) return `
+        ${C.ids(n).length > 1 ? `<div class="b-tabs">${C.ids(n).map(id => `<button data-act="stand-${id}" class="soft ${id === s.city ? 'on' : ''}" aria-pressed="${id === s.city}">${city(id).icon} ${city(id).name}${n.stands[id].ready ? ' ✓' : ''}</button>`).join('')}</div>` : ''}
         <div class="forecast"><span class="big-icon">${SKIES[f.sky].icon}</span><div><b>${SKIES[f.sky].name}, ${f.temp}°</b><small>${E.cityOf(s).icon} ${E.cityOf(s).name}. ${s.day === 1 ? 'היום הראשון: התחזית בטוחה' : `התחזית נכונה ב־${Math.round(E.truth(s) * 100)}% מהימים`}</small></div></div>
         <div class="places">${E.places(s).map((L, i) => { const open = E.placeOpen(s, i); return `<button data-act="place-${i}" class="${i === p.place ? 'on' : ''}" aria-pressed="${i === p.place}" ${open ? '' : 'disabled'}>${L.icon} ${L.name}<small>${open ? (L.rent ? `שכירות ${L.rent} ₪` : 'חינם') : `🔒 צריך ${L.rent + 20} ₪`}</small></button>`; }).join('')}</div>
         ${s.event ? `<p class="m-event"><i>${EVENTS[s.event.id].icon}</i><span><b>${EVENTS[s.event.id].name}</b> ${eventText()}</span></p>` : ''}
         ${s.event?.id === 'lemons' || (s.event?.id === 'deal' && s.event.yes) ? '' : news()}
         <div class="m-ads"><span>📣 פרסום</span>${s.ad ? `<b>${ADS[s.ad.id].icon} ${ADS[s.ad.id].name} עובד ${s.ad.left === 1 ? 'היום, יום אחרון' : `עוד ${s.ad.left} ימים`}</b>` : Object.entries(ADS).map(([k, a]) => `<button data-act="ad-${k}" class="${p.ad === k ? 'on' : ''}" aria-pressed="${p.ad === k}" ${E.canAdvertise(s, k) ? '' : 'disabled'}>${a.icon} ${a.name}<small>+${a.boost * 100}% אנשים<br>${a.days > 1 ? `${a.days} ימים` : 'יום אחד'}</small><em>${a.price} ₪</em></button>`).join('')}</div>
         ${C.ids(n).length === 1 && C.free(n) >= C.setup(n) + 20 ? `<p class="m-news down"><i>🗺️</i>יש מספיק כסף לדוכן בעיר נוספת, ב־${C.setup(n)} ₪. פותחים אותו במפה.</p>` : ''}
-        <div class="n-go"><button class="shop-go" data-act="map">🗺️ מפה</button><button class="main" data-act="recipe">למתכון ולמחיר</button></div>`;
+        <div class="n-go"><button class="shop-go" data-act="map">${C.ids(n).length > 1 ? '📋 הדוכנים' : '🗺️ מפה'}</button><button class="main" data-act="recipe">למתכון ולמחיר</button></div>`;
       return `
         <div class="m-where"><button class="soft" data-act="back">→ חזרה</button><span><b>${L.icon} ${L.name}</b> ${SKIES[w.sky].icon} ${w.temp}°${L.indoor ? ' ממוזג' : ''}${p.ad || s.ad ? ` ${ADS[p.ad || s.ad.id].icon}` : ''}${s.event ? ` ${EVENTS[s.event.id].icon}` : ''}</span></div>
         <div class="m-tip ${tip.sure ? 'sure' : ''}"><span><b>${tip.sure ? 'מה שאוהבים כאן' : 'מה ששמענו על המקום'}</b><small>${tip.sure ? `הטעם קבוע עד סוף החודש. הקרח לפי ${w.temp}°` : 'בערך. אחרי יום אחד כאן נדע בדיוק'}</small></span><button class="soft" data-act="tip" ${exact ? 'disabled' : ''}>${exact ? '✓ מוכן' : `🍋${tip.lemon} 🥄${tip.sugar} 🧊${tip.ice}`}</button></div>
@@ -117,10 +120,11 @@ export async function regular(world, panel, hud, toMap) {
         ${own ? `<div class="m-staff"><span>🧑‍🍳 עובדים היום <small>${WAGE} ₪ ליום לכל אחד</small></span><button data-act="staff--1" aria-label="פחות עובדים" ${E.staff(s) ? '' : 'disabled'}>−</button><output>${E.staff(s)}</output><button data-act="staff-1" aria-label="עוד עובדים" ${E.canHire(s) ? '' : 'disabled'}>+</button></div>` : ''}
         ${order ? `<p class="m-order ${p.cups < order ? 'bad' : ''}">🎂 ${p.cups < order ? `להזמנה צריך ${order} כוסות!` : `${order} כוסות להזמנה, ${p.cups - order} למכירה`}</p>` : ''}
         <div class="calc"><span>כוס עולה <b>${unit.toFixed(2)} ₪</b></span><span>${gain >= 0 ? 'רווח' : 'הפסד'} לכוס <b class="${gain >= 0 ? 'plus' : 'minus'}">${Math.abs(gain).toFixed(2)} ₪</b></span><span>משלמים עכשיו <b>${num(Math.round(p.cups * unit) + L.rent + E.adCost(s) + E.wages(s))} ₪</b></span></div>
-        <button class="main wide" data-act="open">${C.ids(n).length > 1 ? 'התוכנית מוכנה, למפה' : 'פותחים את הדוכן!'}</button>`;
+        <button class="main wide" data-act="open">${C.ids(n).length > 1 ? 'התוכנית מוכנה' : 'פותחים את הדוכן!'}</button>`;
     }, act => {
       if (act === 'open') { happy(); return act; }
       if (act === 'map') { pop(2); return act; }
+      if (act.startsWith('stand-')) { if (act.slice(6) === s.city) return; pop(4); return act; }
       if (act === 'recipe' || act === 'back') { recipe = act === 'recipe'; pop(3); panel.scrollTop = 0; return; }
       if (act === 'tip') { const { lemon, sugar, ice } = E.advice(s, E.places(s)[p.place], f); Object.assign(p, { lemon, sugar, ice }); E.refit(s); gear(); keep(); pop(6); return; }
       if (act.startsWith('ad-')) { const k = act.slice(3); p.ad = p.ad === k ? null : k; E.refit(s); gear(); keep(); pop(4); return; }
@@ -201,11 +205,12 @@ export async function regular(world, panel, hud, toMap) {
   async function evening() {
     panel.classList.add('night');
     if (n.report.sum > 0) world.cheer();
-    const many = C.ids(n).length > 1;
+    const many = C.ids(n).length > 1 || !s.report;          // גם דוכן יחיד שהמנהל לא פתח
     for (let first = true, act; ; first = false) {
       act = many ? await overview(first) : await summary(first);
       if (act === 'next') break;
       if (act === 'net') { await network(panel, n, () => { keep(); hud.innerHTML = netHud(n); }); continue; }
+      if (act === 'log') { await journal(panel, n); continue; }
       if (!many) { await shop(); continue; }
       // נכנסים לסיכום של דוכן אחד. דוכן שהיה סגור נפתח ישר בחנות
       use(act); world.clear(); dress(); showHud(); panel.scrollTop = 0;
@@ -223,16 +228,16 @@ export async function regular(world, panel, hud, toMap) {
   }
   // סיכום של כל הדוכנים
   function overview(first) {
-    const r = n.report, KIND = { self: 'אתם ניהלתם', boss: 'המנהל ניהל', poor: 'סגור, לא נשאר כסף', closed: 'היה סגור' };
+    const r = n.report;
     panel.classList.toggle('still', !first); panel.scrollTop = 0;
     hud.innerHTML = netHud(n);
     const done = screen(panel, () => `
-      <div class="n-top"><span>יום ${n.day} הסתיים</span><span>${r.rows.length} דוכנים</span></div>
+      <div class="n-top"><span>יום ${n.day} הסתיים</span><span>${r.rows.length > 1 ? `${r.rows.length} דוכנים` : ''}</span></div>
       <div class="n-hero ${r.sum < 0 ? 'loss' : ''}"><small>${r.sum < 0 ? 'הרשת הפסידה היום' : 'הרשת הרוויחה היום'}</small><strong><span data-count="${Math.abs(r.sum)}">${num(Math.abs(r.sum))}</span> ₪</strong></div>
-      <div class="n-rows">${r.rows.map(x => { const st = n.stands[x.id], up = Object.keys(UPGRADES).filter(k => E.nextPrice(st, k) <= n.cash).length;
-        return `<button data-act="${x.id}"><i>${city(x.id).icon}</i><span><b>${city(x.id).name} ${'⭐'.repeat(C.starsIn(n, x.id))}</b><small>${KIND[x.kind]}${st.report ? `, מכר ${st.report.sold} כוסות` : ''}</small></span><em>${x.kind === 'self' || x.kind === 'boss' ? signed(x.profit) : '💤'}<small>${up ? `🛒 ${up} שדרוגים` : 'לפרטים'}</small></em></button>`; }).join('')}</div>
+      <div class="n-rows">${r.rows.map(x => { const st = n.stands[x.id], last = st.log?.[0], up = Object.keys(UPGRADES).filter(k => E.nextPrice(st, k) <= n.cash).length;
+        return `<button data-act="${x.id}"><i>${city(x.id).icon}</i><span><b>${city(x.id).name} ${'⭐'.repeat(C.starsIn(n, x.id))}</b><small>${last ? did(st, last) : ''}</small></span><em>${x.kind === 'self' || x.kind === 'boss' ? signed(x.profit) : '💤'}<small>${up ? `🛒 ${up} שדרוגים` : 'לפרטים'}</small></em></button>`; }).join('')}</div>
       ${extras()}
-      <div class="n-go"><button class="shop-go" data-act="net">🏙️ הרשת</button><button class="main" data-act="next">ליום הבא</button></div>`,
+      <div class="n-go"><button class="shop-go small" data-act="log">📒 יומן</button><button class="shop-go small" data-act="net">🏙️ שיפורים</button><button class="main" data-act="next">ליום הבא</button></div>`,
     act => { pop(3); return act; });
     if (first) countUp();
     return done;

@@ -1,5 +1,6 @@
 // כל המספרים של המשחק. ההסברים ב-GAME-DESIGN.md
 export const MONTH = 30;             // המשחק לא נגמר. כל חודש יש סיכום, שיא, והטעמים משתנים
+export const LOG = 14;               // כמה ימים אחורה היומן זוכר
 export const START = { cash: 60, rep: 50 };
 export const FORECAST_TRUTH = 0.8;
 export const BASE_CAPACITY = 40;
@@ -35,10 +36,10 @@ export const CITIES = [
   { id: 'eilat', icon: '🐠', name: 'אילת', info: 'תמיד חם, והקרח יקר', soon: true },
   { id: 'telaviv', icon: '🌆', name: 'תל אביב', info: 'קהל ענק, שכירות גבוהה ומתחרה קבוע', soon: true }
 ];
-// מנהל לדוכן שלא נכנסים אליו. reach: כמה מהלקוחות הוא מצליח למשוך. care: כמה הוא מעז להכין. slip: סיכוי לטעות במתכון
+// מנהל לדוכן שלא נכנסים אליו. reach: כמה מהלקוחות הוא מצליח למשוך. slip: סיכוי לטעות במתכון
 export const BOSSES = {
-  junior: { icon: '🧢', name: 'מנהל מתחיל', wage: 15, reach: 0.5, care: 0.8, slip: 0.4 },
-  senior: { icon: '🎩', name: 'מנהל מנוסה', wage: 45, reach: 0.55, care: 1, slip: 0.1 }
+  junior: { icon: '🧢', name: 'מנהל מתחיל', wage: 10, reach: 0.4, slip: 0.3 },
+  senior: { icon: '🎩', name: 'מנהל מנוסה', wage: 35, reach: 0.55, slip: 0 }
 };
 export const BUDGETS = [60, 120, 250, 0];   // כמה מותר למנהל להוציא ביום. 0: בלי הגבלה
 export const PERKS = {
