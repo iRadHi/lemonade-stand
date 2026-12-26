@@ -1,12 +1,12 @@
 import '@fontsource-variable/rubik';
 import './style.css';
 import { createWorld } from './world/world.js';
-import { regular, gearOf, iconsOf, loadChain } from './ui/regular.js';
+import { regular, gearOf, iconsOf, loadNet } from './ui/regular.js';
 import { kid } from './ui/kid.js';
 import { newKid } from './rules/kid.js';
-import { total } from './rules/chain.js';
+import { total, ids } from './rules/chain.js';
 import { cityOf, places } from './rules/economy.js';
-import { CITIES } from './rules/data.js';
+import { built } from './ui/cities.js';
 import { load, save } from './save.js';
 import { soundOn, musicOn, setSound, setMusic, pop } from './audio.js';
 import { say, hasVoice } from './speech.js';
@@ -27,12 +27,12 @@ showMute();
 
 function home() {
   app.classList.add('at-home');
-  const s = load('regular'), stars = total(loadChain()), going = s && (s.day > 1 || stars);
+  const n = loadNet(), all = ids(n), s = n.stands[n.watch] || n.stands[all[0]], stars = total(n), going = s && (n.day > 1 || all.length > 1);
   world.place(s ? places(s)[0].id : 'home'); world.view('home'); world.weather('sun'); world.stand(s ? iconsOf(s) : []); world.gear(s ? gearOf(s) : {}); world.size(s ? +(s.up.stand || 0) : 0); visitors();
   panel.innerHTML = `<h1>דוכן הלימונדה</h1>
-    <button class="mode big" data-mode="regular"><i>🍋</i><span>${going ? `ממשיכים, יום ${s.day}` : 'משחקים'}<small>${going ? `${cityOf(s).name}, ${num(s.cash)} ₪ בקופה` : stars ? 'בוחרים עיר ומתחילים עונה' : 'מנהלים דוכן במשך 14 ימים'}</small></span></button>
+    <button class="mode big" data-mode="regular"><i>🍋</i><span>${going ? `ממשיכים, יום ${n.day}` : 'משחקים'}<small>${going ? `${all.length > 1 ? `${all.length} דוכנים` : cityOf(s).name}, ${num(n.cash)} ₪ בקופה` : 'בונים רשת של דוכנים'}</small></span></button>
     <button class="mode" data-mode="kid"><i>🧒</i><span>צעירים<small>סופרים ומכינים לימונדה</small></span></button>
-    <div class="row">${going || stars ? '<button class="link" data-map>🗺️ מפה</button>' : ''}${canInstall() ? '<button class="link" data-install>📲 למסך הבית</button>' : ''}<button class="link" data-parents>להורים</button></div>${stars ? `<p class="best">⭐ ${stars} מתוך ${CITIES.length * 3} כוכבים</p>` : ''}`;
+    <div class="row">${going ? '<button class="link" data-map>🗺️ מפה</button>' : ''}${canInstall() ? '<button class="link" data-install>📲 למסך הבית</button>' : ''}<button class="link" data-parents>להורים</button></div>${stars ? `<p class="best">⭐ ${stars} מתוך ${built} כוכבים</p>` : ''}`;
   const enter = (mode, toMap) => {
     app.classList.remove('at-home'); world.clear(); header.hidden = false; panel.innerHTML = '';
     app.dataset.mode = mode;

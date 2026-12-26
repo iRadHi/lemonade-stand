@@ -1,10 +1,11 @@
 // כל המספרים של המשחק. ההסברים ב-GAME-DESIGN.md
-export const DAYS = 14;
+export const MONTH = 30;             // המשחק לא נגמר. כל חודש יש סיכום, שיא, והטעמים משתנים
 export const START = { cash: 60, rep: 50 };
-export const STARS = [400, 900, 3000];
 export const FORECAST_TRUTH = 0.8;
 export const BASE_CAPACITY = 40;
-export const GRANDMA = { below: 15, gift: 30 };
+export const GRANDMA = { below: 15, gift: 30, every: 7 };     // לכל היותר פעם בשבוע
+export const SETUP = [0, 250, 500, 900, 1500];                // דמי הקמה, לפי מספר הדוכנים שכבר יש
+export const LOAN = { amount: 200, total: 240, pay: 20 };     // הלוואה אחת בכל פעם
 export const WAGE = 30;            // שכר יומי לעובד
 export const STAND_PAYS = 0.4;     // כמה מוכנים לשלם יותר בכל רמה של דוכן
 export const PRICES = { lemon: 1, sugar: 1, ice: 0.1, cup: 0.2 };   // לימון, כפית סוכר, קוביית קרח וכוס ריקה
@@ -25,27 +26,25 @@ export const PLACES = [
   { id: 'mall', icon: '🏬', name: 'הקניון', rent: 150, crowd: 130, pays: 7, lemon: 4, sugar: 5, indoor: { sky: 'sun', temp: 24 }, picky: 1.4 }
 ];
 
-// הערים, לפי הסדר שבו הן נפתחות. scene: איזו סביבה בעולם. soon: עוד לא בנויה
+// goals: רווח מצטבר בעיר לכל כוכב. soon: עוד לא בנויה
 export const CITIES = [
-  { id: 'home', icon: '🏡', name: 'עיר הבית', info: 'השכונה שבה הכול התחיל', truth: FORECAST_TRUTH, goals: STARS, places: PLACES },
-  { id: 'haifa', icon: '⛰️', name: 'חיפה', info: 'הרבה גשם, והתחזית טועה הרבה', truth: 0.6, goals: [350, 800, 2600], chance: { sun: 0.33, cloud: 0.24, heat: 0.1, rain: 0.33 },
+  { id: 'home', icon: '🏡', name: 'עיר הבית', info: 'השכונה שבה הכול התחיל', truth: FORECAST_TRUTH, goals: [500, 3000, 12000], places: PLACES },
+  { id: 'haifa', icon: '⛰️', name: 'חיפה', info: 'הרבה גשם, והתחזית טועה הרבה', truth: 0.6, goals: [400, 2400, 9500], chance: { sun: 0.33, cloud: 0.24, heat: 0.1, rain: 0.33 },
     places: [{ ...PLACES[0], id: 'carmel', icon: '⛰️', name: 'הכרמל' }, { ...PLACES[1], name: 'גן העיר' }, { ...PLACES[2], name: 'חוף הכרמל' }, PLACES[3]] },
   { id: 'jerusalem', icon: '🕌', name: 'ירושלים', info: 'לקוחות בררנים שמשלמים יותר', soon: true },
   { id: 'eilat', icon: '🐠', name: 'אילת', info: 'תמיד חם, והקרח יקר', soon: true },
   { id: 'telaviv', icon: '🌆', name: 'תל אביב', info: 'קהל ענק, שכירות גבוהה ומתחרה קבוע', soon: true }
 ];
-// הדוכנים שנשארים מאחור
-export const INCOME = [0, 30, 50, 90];      // ליום, לפי הכוכבים
+// מנהל לדוכן שלא נכנסים אליו. reach: כמה מהלקוחות הוא מצליח למשוך. care: כמה הוא מעז להכין. slip: סיכוי לטעות במתכון
 export const BOSSES = {
-  junior: { icon: '🧢', name: 'מנהל מתחיל', wage: 5, trouble: 0.3, fail: 0.5, sulk: 0.3 },
-  senior: { icon: '🎩', name: 'מנהל מנוסה', wage: 15, trouble: 0.05, fail: 0.1, sulk: 0.8 }
+  junior: { icon: '🧢', name: 'מנהל מתחיל', wage: 15, reach: 0.5, care: 0.8, slip: 0.4 },
+  senior: { icon: '🎩', name: 'מנהל מנוסה', wage: 45, reach: 0.55, care: 1, slip: 0.1 }
 };
-export const ASK = { chance: 0.4, rival: 35, fix: 25, broken: 0.5 };
-export const BOOSTS = [0, 50, 100, 150];    // כסף התחלתי לעונה חדשה, מקופת הרשת
+export const BUDGETS = [60, 120, 250, 0];   // כמה מותר למנהל להוציא ביום. 0: בלי הגבלה
 export const PERKS = {
-  supplier: { icon: '📦', name: 'ספק של הרשת', price: [150, 300], each: 0.1, info: 'מצרכים זולים ב־10%' },
-  brand: { icon: '💛', name: 'מותג מוכר', price: [100, 200], each: 8, info: '+8 מוניטין בתחילת עונה' },
-  forecast: { icon: '🛰️', name: 'תחזית טובה', price: [120], each: 0.15, info: 'תחזית מדויקת ב־15% יותר' }
+  supplier: { icon: '📦', name: 'ספק של הרשת', price: [400, 900], each: 0.1, info: 'מצרכים זולים ב־10%' },
+  brand: { icon: '💛', name: 'מותג מוכר', price: [300, 600], each: 8, info: '+8 מוניטין בכל דוכן' },
+  forecast: { icon: '🛰️', name: 'תחזית טובה', price: [250], each: 0.15, info: 'תחזית מדויקת ב־15% יותר' }
 };
 
 export const ADS = {

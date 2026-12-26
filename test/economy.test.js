@@ -1,34 +1,34 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as E from '../src/rules/economy.js';
-import { DAYS, PLACES, UPGRADES } from '../src/rules/data.js';
+import { PLACES, UPGRADES } from '../src/rules/data.js';
 import { seeded } from './rnd.js';
-import { stats, season } from './sim.js';
+import { DAYS, stats, season } from './sim.js';
 
 test('היום הראשון תמיד שמשי והתחזית נכונה', () => {
-  const s = E.newSeason(seeded(1));
+  const s = E.newStand(seeded(1));
   assert.equal(s.weather.sky, 'sun');
   assert.deepEqual(s.weather, s.forecast);
 });
 test('הכסף בסוף היום שווה לשורות הדוח', () => {
   const rnd = seeded(2);
   for (let i = 0; i < 300; i++) {
-    const s = E.newSeason(rnd); s.plan.price = 1 + i % 12; s.plan.cups = i % 45;
+    const s = E.newStand(rnd); s.plan.price = 1 + i % 12; s.plan.cups = i % 45;
     const list = E.openDay(s, rnd), r = s.report;
-    assert.equal(s.cash, r.before + r.income + r.orderPay + r.refund - r.cost - r.rent - r.ad - r.wage + r.gift);
+    assert.equal(s.cash, r.before + r.income + r.orderPay + r.refund - r.cost - r.rent - r.ad - r.wage);
     assert.equal(r.sold + r.pricey + r.soldout + r.queue, list.length);
     assert.equal(r.sold + r.left, r.made);
   }
 });
 test('אי אפשר להכין יותר ממה שיש כסף או זמן', () => {
-  const s = E.newSeason(seeded(3));
+  const s = E.newStand(seeded(3));
   s.plan.cups = 999; E.fitPlan(s);
   assert.ok(s.plan.cups * E.unitCost(s.plan, s) <= s.cash);
   s.cash = 5000; s.plan.cups = 999; E.fitPlan(s);
   assert.equal(s.plan.cups, 40);
 });
 test('רמות של שדרוגים מגדילות את מספר הכוסות, עד הרמה העליונה', () => {
-  const s = E.newSeason(seeded(3)); s.cash = 5000;
+  const s = E.newStand(seeded(3)); s.cash = 5000;
   assert.equal(E.capacity(s), 40);
   for (let i = 0; i < 9; i++) { E.buyUpgrade(s, 'juicer'); E.buyUpgrade(s, 'helper'); E.buyUpgrade(s, 'stand'); }
   assert.equal(E.fullCapacity(s), 290);
@@ -39,12 +39,12 @@ test('רמות של שדרוגים מגדילות את מספר הכוסות, ע
   assert.ok(E.buyUpgrade(s, 'juicer')); assert.equal(E.capacity(s), 140);
 });
 test('אחרי יום עני חוזרים לכמות שהשחקן ביקש', () => {
-  const s = E.newSeason(seeded(3)); s.cash = 10; E.nextDay(s, seeded(3));
+  const s = E.newStand(seeded(3)); s.cash = 10; E.nextDay(s, seeded(3));
   assert.ok(s.plan.cups < 10);
   s.cash = 500; E.nextDay(s, seeded(3));
   assert.equal(s.plan.cups, 30);
 });
-const rich = (seed, event = null) => { const s = E.newSeason(seeded(seed)); s.cash = 5000; s.rep = 80; s.up = { juicer: 3, helper: 2 }; s.event = event; return s; };
+const rich = (seed, event = null) => { const s = E.newStand(seeded(seed)); s.cash = 5000; s.rep = 80; s.up = { juicer: 3, helper: 2 }; s.event = event; return s; };
 test('פרסום מושך יותר אנשים, עולה פעם אחת ונמשך כמה ימים', () => {
   const s = rich(3), L = PLACES[0], plain = E.interested(s, L, s.weather);
   s.plan.ad = 'radio';
@@ -53,7 +53,7 @@ test('פרסום מושך יותר אנשים, עולה פעם אחת ונמשך
   s.event = null; E.nextDay(s, seeded(1)); assert.equal(s.plan.ad, null);
   E.openDay(s, seeded(1)); assert.equal(s.report.ad, 0); assert.equal(s.ad, null);
 });
-test('אין כסף לפרסום: הבחירה מתבטלת', () => { const s = E.newSeason(seeded(3)); s.plan.ad = 'tv'; E.fitPlan(s); assert.equal(s.plan.ad, null); });
+test('אין כסף לפרסום: הבחירה מתבטלת', () => { const s = E.newStand(seeded(3)); s.plan.ad = 'tv'; E.fitPlan(s); assert.equal(s.plan.ad, null); });
 test('הזמנה: מי שהכין מספיק מקבל תשלום, ומי שלא מפסיד מוניטין', () => {
   const run = cups => { const s = rich(4, { id: 'order', cups: 50, pay: 200 }); E.answer(s, true); s.plan.cups = cups; E.openDay(s, seeded(2)); return s.report; };
   const ok = run(80), bad = run(30);
@@ -76,7 +76,7 @@ test('מבקרת אוכל: מתכון מדויק מעלה מוניטין, גרו
   assert.equal(run(0), 12); assert.equal(run(2), -12);
 });
 test('שמירה ישנה, בלי טעמים ואירועים, ממשיכה לעבוד', () => {
-  const s = E.newSeason(seeded(8)); for (const k of ['tastes', 'learned', 'ad', 'cheap', 'event']) delete s[k]; delete s.plan.ad;
+  const s = E.newStand(seeded(8)); for (const k of ['tastes', 'learned', 'ad', 'cheap', 'event']) delete s[k]; delete s.plan.ad;
   E.openDay(s, seeded(1)); E.nextDay(s, seeded(1)); E.openDay(s, seeded(1)); assert.ok(Number.isFinite(s.cash) && Number.isFinite(s.rep));
 });
 test('עובדים מקבלים שכר יומי, ומי שבחופש לא עולה ולא מכין', () => {
@@ -86,26 +86,19 @@ test('עובדים מקבלים שכר יומי, ומי שבחופש לא עול
   s.cash = 40; E.fitPlan(s); assert.equal(s.plan.staff, 1);
 });
 test('מקום נפתח לפי כסף בלבד, גם עם מוניטין אפס', () => {
-  const s = E.newSeason(seeded(4)); s.rep = 0; s.cash = 60; s.plan.place = 2; E.fitPlan(s); assert.equal(s.plan.place, 0);
+  const s = E.newStand(seeded(4)); s.rep = 0; s.cash = 60; s.plan.place = 2; E.fitPlan(s); assert.equal(s.plan.place, 0);
   assert.ok(E.placeOpen(s, 1));
   s.cash = 170; s.plan.place = 3; E.fitPlan(s); assert.equal(s.plan.place, 3);
 });
 test('אחרי יום אחד במקום, מי שהולך לפי ההמלצה מקבל טעם מושלם, בכל מקום ובכל עונה', () => {
   for (let n = 0; n < 60; n++) {
-    const rnd = seeded(n + 1), s = E.newSeason(rnd); s.cash = 9000;
+    const rnd = seeded(n + 1), s = E.newStand(rnd); s.cash = 9000;
     for (let i = 0; i < PLACES.length; i++) for (let d = 0; d < 2; d++) {
       s.event = null; s.plan.place = i; Object.assign(s.plan, E.advice(s, PLACES[i], s.weather), { price: 3, cups: 30 }); delete s.plan.sure;
       E.openDay(s, rnd); if (d) { assert.equal(s.report.taste, 100); assert.equal(s.report.say, 'perfect'); } else assert.ok(s.report.taste >= 55);
       s.phase = 'morning';
     }
   }
-});
-test('סבתא עוזרת פעם אחת בלבד', () => {
-  const s = E.newSeason(seeded(5));
-  s.cash = 5; s.plan.price = 12; E.openDay(s, seeded(1));
-  assert.equal(s.report.gift, 30);
-  E.nextDay(s, seeded(1)); s.cash = 5; s.plan.price = 12; E.openDay(s, seeded(1));
-  assert.equal(s.report.gift, 0);
 });
 test('הכסף אף פעם לא שלילי, והמצב נשמר כ-JSON', () => {
   const rnd = seeded(6);
@@ -121,40 +114,40 @@ test('איזון: מי שלומד מרוויח יותר ממי שלא משנה �
 
 test('שדרוג: מי שהכין את המקסימום ממשיך להכין את המקסימום החדש', () => {
   for (const id of ['juicer', 'helper', 'stand']) {
-    const s = E.newSeason(seeded(1)); s.cash = 5000; s.want = 40; E.buyUpgrade(s, id); E.nextDay(s, seeded(1));
+    const s = E.newStand(seeded(1)); s.cash = 5000; s.want = 40; E.buyUpgrade(s, id); E.nextDay(s, seeded(1));
     assert.equal(s.plan.cups, 40 + UPGRADES[id].cups, id);
   }
-  const s = E.newSeason(seeded(1)); s.cash = 5000; s.want = 25; E.buyUpgrade(s, 'juicer'); E.nextDay(s, seeded(1)); assert.equal(s.plan.cups, 25);
+  const s = E.newStand(seeded(1)); s.cash = 5000; s.want = 25; E.buyUpgrade(s, 'juicer'); E.nextDay(s, seeded(1)); assert.equal(s.plan.cups, 25);
 });
 
 test('עובדים וכוסות חוזרים אחרי מעבר למקום יקר ובחזרה', () => {
-  const s = E.newSeason(seeded(1)); s.up.helper = 2; s.cash = 190; s.want = 60; E.refit(s); assert.equal(E.staff(s), 2);
+  const s = E.newStand(seeded(1)); s.up.helper = 2; s.cash = 190; s.want = 60; E.refit(s); assert.equal(E.staff(s), 2);
   s.plan.place = 3; E.refit(s); assert.equal(E.staff(s), 0);
   s.plan.place = 0; E.refit(s); assert.equal(E.staff(s), 2); assert.equal(s.plan.cups, 60);
   s.crew = 0; E.refit(s); assert.equal(E.staff(s), 0); E.nextDay(s, seeded(1)); assert.equal(E.staff(s), 2);
 });
 
 test('מבצע הספק מגדיל את הכמות שאפשר לקנות', () => {
-  const s = E.newSeason(seeded(1)); s.up.juicer = 3; s.cash = 130; s.want = 130; s.event = { id: 'deal', price: 20 }; E.refit(s);
+  const s = E.newStand(seeded(1)); s.up.juicer = 3; s.cash = 130; s.want = 130; s.event = { id: 'deal', price: 20 }; E.refit(s);
   const before = s.plan.cups; E.answer(s, true); assert.ok(s.plan.cups > before);
 });
 
 test('קניית שדרוג אף פעם לא מורידה את מספר הכוסות באותו מצב כסף', () => {
   for (const id of ['juicer', 'helper', 'stand']) for (const place of [0, 1, 2, 3]) for (let cash = 20; cash < 900; cash += 7) {
-    const s = E.newSeason(seeded(1)); s.cash = cash; s.want = 999; s.plan.place = place; E.refit(s);
+    const s = E.newStand(seeded(1)); s.cash = cash; s.want = 999; s.plan.place = place; E.refit(s);
     const before = s.plan.cups, at = s.plan.place; s.up[id] = E.level(s, id) + 1; E.refit(s);
     assert.ok(s.plan.cups >= before, `${id} ${place} ${cash}: ${before} -> ${s.plan.cups}`); assert.equal(s.plan.place, at);
   }
 });
 
 test('מחירי מצרכים: מדווחים על עלייה, על ירידה ועל חזרה למחיר הרגיל', () => {
-  const s = E.newSeason(seeded(1)); assert.deepEqual(E.priceMoves(s), []);
+  const s = E.newStand(seeded(1)); assert.deepEqual(E.priceMoves(s), []);
   s.event = { id: 'lemons' }; assert.deepEqual(E.priceMoves(s), [{ id: 'lemon', from: 1, to: 2.5 }]);
   E.openDay(s, seeded(1)); s.event = null; assert.deepEqual(E.priceMoves(s), [{ id: 'lemon', from: 2.5, to: 1 }]);
   E.openDay(s, seeded(1)); s.cheap = 1; assert.equal(E.priceMoves(s).length, 4); assert.ok(E.priceMoves(s).every(m => m.to === m.from / 2));
   E.openDay(s, seeded(1)); assert.ok(E.priceMoves(s).every(m => m.from === m.to / 2));
 });
 test('הכסף למצרכים הוא הקופה פחות שכירות, פרסום ושכר', () => {
-  const s = E.newSeason(seeded(1)); s.cash = 500; s.up.helper = 1; s.plan.staff = 1; s.plan.place = 2; s.plan.ad = 'radio';
+  const s = E.newStand(seeded(1)); s.cash = 500; s.up.helper = 1; s.plan.staff = 1; s.plan.place = 2; s.plan.ad = 'radio';
   assert.equal(E.forGoods(s), 500 - 70 - 100 - 30); assert.equal(E.affordable(s), Math.floor(300 / E.unitCost(s.plan, s)));
 });
