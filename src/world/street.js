@@ -24,10 +24,11 @@ export const puff = new T.MeshStandardMaterial({ color: '#fff', roughness: 1, em
 export const GREEN = { dark: '#2f6d34', light: '#a9d64f' }, DEEP = { dark: '#245c40', light: '#7cc05a' };
 export function plane(root, w, d, map, x, y, z, rough = 0.95) { const e = new T.Mesh(new T.PlaneGeometry(w, d), new T.MeshStandardMaterial({ map, roughness: rough })); e.rotation.x = -Math.PI / 2; e.position.set(x, y, z); e.receiveShadow = true; root.add(e); return e; }
 export const lawnMap = (rx, ry) => canvas(256, 256, (x, w, h) => { x.fillStyle = '#86bd4c'; x.fillRect(0, 0, w, h); speckle(x, w, h, ['#5f9a34', '#a5d566', '#c2e080', '#6fae3f'], 5200, 3, 5); }, [rx, ry]);
+export const CROWN = [[0, 0.35, 0, 0.95], [-0.8, 0, 0.15, 0.72], [0.82, 0.05, 0.1, 0.74], [0.1, 0.95, -0.05, 0.72], [-0.3, 0.15, 0.62, 0.62], [0.45, 0.3, 0.6, 0.55]];     // הצמרת: מרכז ורדיוס של כל גוש
 export function tree(G, x, z, h, k, seed, o) {
   const r = 0.17 * k;
   G.push(fuse([{ g: rod(r * 0.6, r, h, 9), c: '#8a5f3c', p: [x, h / 2, z] }, { g: rod(r * 0.3, r * 0.5, h * 0.6, 7), c: '#7d5535', p: [x + 0.24, h * 0.93, z], r: [0, 0, -0.6] }, { g: rod(r * 0.3, r * 0.5, h * 0.6, 7), c: '#7d5535', p: [x - 0.26, h * 0.95, z], r: [0, 0, 0.65] }], { sway: true, ao: 0.4 }));
-  G.push(foliage([[0, 0.35, 0, 0.95], [-0.8, 0, 0.15, 0.72], [0.82, 0.05, 0.1, 0.74], [0.1, 0.95, -0.05, 0.72], [-0.3, 0.15, 0.62, 0.62], [0.45, 0.3, 0.6, 0.55]].map(b => [x + b[0] * k, h + 0.3 + b[1] * k, z + b[2] * k, b[3] * k]), { seed, leaves: 1500, size: 0.13, ...o }));
+  G.push(foliage(CROWN.map(b => [x + b[0] * k, h + 0.3 + b[1] * k, z + b[2] * k, b[3] * k]), { seed, leaves: 1500, size: 0.13, ...o }));
 }
 export const bush = (G, x, z, k, tint, seed, o = GREEN) => G.push(foliage([[x, k * 0.6, z, k], [x + k * 0.8, k * 0.5, z + 0.05, k * 0.75], [x - k * 0.8, k * 0.5, z, k * 0.72]], { ...o, leaves: 260, size: 0.075, sway: 0.4, seed, tint: tint && [tint, 0.2] }));
 export const hills = (G, list) => G.push(fuse(list.map(([x, r, c]) => ({ g: ball(r, 24, 12), c, p: [x, -r * 0.62, -40], s: [1.7, 1, 1] })), { sway: true }));

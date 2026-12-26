@@ -1,8 +1,9 @@
 // הרשת: כמה דוכנים, יום משותף וקופה אחת. בלי DOM. ההסברים ב-GAME-DESIGN.md
-import { CITIES, START, SETUP, GRANDMA, LOAN, MONTH, LOG, BOSSES, BUDGETS, PERKS, LIMITS } from './data.js';
+import { CITIES, START, SETUP, GRANDMA, LOAN, MONTH, LOG, BOSSES, BUDGETS, PERKS, LIMITS, GROVE } from './data.js';
 import * as E from './economy.js';
 
-export const newNet = () => ({ day: 1, phase: 'morning', cash: START.cash, stands: {}, perks: { supplier: 0, brand: 0, forecast: 0 }, loan: 0, granny: null, month: 0, best: null, watch: null, report: null });
+const newGrove = () => ({ paid: 0, lemons: 0, pick: 'stands', market: 1.1 });
+export const newNet = () => ({ day: 1, phase: 'morning', cash: START.cash, stands: {}, perks: { supplier: 0, brand: 0, forecast: 0 }, loan: 0, grove: newGrove(), granny: null, month: 0, best: null, watch: null, report: null });
 export const ids = n => CITIES.map(c => c.id).filter(id => n.stands[id]);
 // top: הרווח המצטבר הכי גבוה שהיה. כוכב שהושג לא נעלם אחרי יום הפסד
 export const starsIn = (n, id) => (n.stands[id] ? E.stars(n.stands[id].top, E.goals(n.stands[id])) : 0);
@@ -26,17 +27,17 @@ export function enter(n, id) { const s = n.stands[id]; s.cash = free(n, id); E.r
 export function answer(n, s, yes) { const before = s.cash; E.answer(s, yes); n.cash += s.cash - before; }
 
 // איך המנהל מתכנן: עובר על כל מקום, מספר עובדים ומחיר, ובוחר את מה שצפוי להשאיר הכי הרבה כסף. s.boss.place: רק אם השחקן קבע לו מקום
-export function bossPlan(s, cash) {
+export function bossPlan(s, cash, lemons = 0) {
   const boss = BOSSES[s.boss.id], fixed = E.places(s).findIndex(L => L.id === s.boss.place), own = E.level(s, 'helper'), slip = s.slip < boss.slip ? 2 : 0;
   let best = null;
   E.places(s).forEach((L, place) => {
     if (fixed >= 0 && place !== fixed) return;
     const { lemon, sugar, ice } = E.advice(s, L, s.forecast), w = E.weatherAt(L, s.forecast);
     for (let staff = 0; staff <= own; staff++) {
-      const t = { ...s, cash, reach: boss.reach, plan: { ...s.plan, place, staff, ad: null, lemon: Math.min(LIMITS.lemon[1], lemon + slip), sugar, ice } }, max = E.maxCups(t), unit = E.unitCost(t.plan, t);
+      const t = { ...s, cash, reach: boss.reach, plan: { ...s.plan, place, staff, ad: null, lemon: Math.min(LIMITS.lemon[1], lemon + slip), sugar, ice } }, max = E.maxCups(t), unit = E.unitCost(t.plan, t), worth = E.prices(s).lemon;
       if (max < 5) continue;
       for (let price = 2; price <= LIMITS.price[1]; price++) {
-        const sell = E.expected(t, L, w, price), cups = Math.min(max, Math.max(5, Math.ceil(sell))), gain = Math.round(Math.min(sell, cups) * price - cups * unit - L.rent - E.wages(t) - boss.wage);
+        const sell = E.expected(t, L, w, price), cups = Math.min(max, Math.max(5, Math.ceil(sell))), gain = Math.round(Math.min(sell, cups) * price - cups * unit - L.rent - E.wages(t) - boss.wage + Math.min(lemons, Math.min(sell, cups) * t.plan.lemon / 8) * worth);
         if (!best || gain > best.gain) best = { gain, plan: { ...t.plan, cups, price } };
       }
     }
@@ -45,16 +46,17 @@ export function bossPlan(s, cash) {
 }
 // מה יקרה בכל דוכן אם פותחים עכשיו. kind: self תכננתם, boss מנהל, rest המנהל חושב שלא כדאי לפתוח, poor אין כסף למנהל, closed אין מי שיפתח
 export function lineup(n) {
-  let left = free(n);
+  // לימונים מהפרדס: קודם לדוכנים שתוכננו, והמנהלים מחשבים עם מה שנשאר
+  let left = free(n), lemons = ids(n).reduce((v, id) => v - (n.stands[id].ready ? n.stands[id].plan.cups * n.stands[id].plan.lemon / 8 : 0), harvest(n));
   return ids(n).map(id => {
     const s = n.stands[id];
     if (s.ready) return { id, kind: 'self', plan: s.plan, out: E.outlay(s) };
     if (!s.boss) return { id, kind: 'closed', out: 0 };
-    const wage = BOSSES[s.boss.id].wage, cash = Math.min(s.boss.budget || Infinity, left - wage), best = cash < 15 ? null : bossPlan(s, cash);
+    const wage = BOSSES[s.boss.id].wage, cash = Math.min(s.boss.budget || Infinity, left - wage), best = cash < 15 ? null : bossPlan(s, cash, Math.max(0, lemons));
     if (!best) return { id, kind: 'poor', out: 0 };
     if (best.gain <= 0) return { id, kind: 'rest', out: 0, gain: best.gain };
     const out = E.outlay({ ...s, plan: best.plan }) + wage;
-    left -= out;
+    left -= out; lemons -= best.plan.cups * best.plan.lemon / 8;
     return { id, kind: 'boss', plan: best.plan, out, cash, gain: best.gain };
   });
 }
@@ -65,27 +67,32 @@ export function openDay(n, rnd = Math.random) {
   // צופים בדוכן שהשחקן תכנן, ורק אם אין כזה בדוכן של מנהל
   const show = open.some(r => r.kind === 'self') ? open.filter(r => r.kind === 'self') : open;
   if (!show.some(r => r.id === n.watch)) n.watch = show[0]?.id || null;
-  const crowds = {};
-  for (const { id, kind, plan, cash } of list) {
+  const crowds = {}, selling = grown(n) && n.grove.pick === 'sell', grove = { lemons: 0, worth: 0, sold: selling }; let crate = harvest(n);
+  // הלימונים מהפרדס הולכים קודם למקום שבו הלימון הכי יקר היום
+  for (const { id, kind, plan, cash } of [...list].sort((a, b) => E.prices(n.stands[b.id]).lemon - E.prices(n.stands[a.id]).lemon)) {
     const s = n.stands[id];
     if (!plan) { E.skipDay(s); rows.push({ id, kind, profit: 0 }); continue; }
     const mine = s.plan, spot = E.places(s)[plan.place].id, boss = kind === 'boss' && BOSSES[s.boss.id];
     if (boss) { s.plan = plan; s.cash = cash; s.reach = boss.reach; } else s.cash = before - list.reduce((v, r) => v + (r.kind === 'self' && r.id !== id ? r.out : 0), 0);
-    const had = s.cash, customers = E.openDay(s, rnd), profit = s.cash - had - (boss ? boss.wage : 0);
+    const had = s.cash, worth = E.prices(s).lemon, customers = E.openDay(s, rnd), picked = Math.min(crate, Math.round((s.report.sold + s.report.given) * plan.lemon / 8)), saved = Math.round(picked * worth);
+    crate -= picked; grove.lemons += picked; grove.worth += saved; s.cash += saved; s.report.grove = saved;
+    const profit = s.cash - had - (boss ? boss.wage : 0);
     s.plan = mine; s.ready = false; delete s.reach;
     s.report.place = spot; s.report.boss = boss ? boss.wage : 0; s.report.profit = profit;
     s.earned += profit; s.top = Math.max(s.top, s.earned); n.cash += profit;
     rows.push({ id, kind, profit });
     crowds[id] = customers;
   }
+  rows.sort((a, b) => ids(n).indexOf(a.id) - ids(n).indexOf(b.id)); if (selling) { grove.lemons = n.grove.lemons; grove.worth = Math.round(grove.lemons * n.grove.market); n.cash += grove.worth; }
+  n.grove.lemons -= grove.lemons;
   rows.forEach(({ id, kind, profit }) => note(n, id, kind, profit));
-  const sum = rows.reduce((v, r) => v + r.profit, 0);
+  const sum = rows.reduce((v, r) => v + r.profit, 0) + (selling ? grove.worth : 0);
   n.month += sum;
   const repaid = Math.min(n.loan, LOAN.pay, Math.max(0, n.cash - GRANDMA.below));
   n.loan -= repaid; n.cash -= repaid;
   let gift = 0;
   if (n.cash < GRANDMA.below && (n.granny === null || n.day - n.granny >= GRANDMA.every)) { gift = GRANDMA.gift; n.cash += gift; n.granny = n.day; }
-  n.report = { rows, sum, before, repaid, gift, out: open.reduce((v, r) => v + r.out, 0) };
+  n.report = { rows, sum, before, repaid, gift, grove, out: open.reduce((v, r) => v + r.out, 0) };
   n.phase = 'evening'; share(n);
   return crowds;
 }
@@ -114,6 +121,7 @@ export function nextDay(n, rnd = Math.random) {
     n.best = Math.max(n.best ?? -Infinity, n.month); n.month = 0;
     ids(n).forEach(id => E.newTastes(n.stands[id], rnd));
   }
+  if (grown(n)) { n.grove.lemons = overnight(n.grove.lemons); n.grove.pick = 'stands'; n.grove.market = GROVE.market[Math.floor(rnd() * GROVE.market.length)]; }
   n.day++; n.phase = 'morning'; n.report = null; share(n);
   ids(n).forEach(id => { const s = n.stands[id]; s.ready = false; s.slip = rnd(); E.nextDay(s, rnd); });
 }
@@ -129,9 +137,25 @@ export function buyPerk(n, id) {
 }
 export function borrow(n) { if (n.loan) return false; n.loan = LOAN.total; n.cash += LOAN.amount; share(n); return true; }
 
+/* ---------- הפרדס ---------- */
+export const grown = n => n.grove.paid >= GROVE.price;
+// 0 שדה ריק, 1 שתילים, 2 עצים צעירים, 3 פרדס
+export const groveStage = n => Math.floor(n.grove.paid / GROVE.price * 3);
+// כמה אפשר לשים בפרדס עכשיו
+export const spare = n => Math.max(0, Math.floor(free(n)) - GROVE.leave);
+export function payGrove(n, sum) {
+  sum = Math.min(Math.floor(sum), GROVE.price - n.grove.paid);
+  if (sum <= 0 || spare(n) < sum) return false;
+  n.cash -= sum; n.grove.paid += sum; if (grown(n)) n.grove.lemons = GROVE.start;
+  share(n); return true;
+}
+// כמה לימונים הדוכנים מקבלים היום לכל היותר, לפי הכוסות שנמכרו. ביום שמוכרים בשוק הם קונים כרגיל
+export const harvest = (n, pick = n.grove.pick) => (!grown(n) || pick === 'sell' ? 0 : Math.max(0, n.grove.lemons - GROVE.keep));
+export const overnight = left => Math.min(GROVE.max, Math.round(left * (1 + GROVE.grow)) + GROVE.base);
+
 /* ---------- שמירות ---------- */
 // אחרי טעינה כל הדוכנים שוב חולקים את אותם שיפורים
-export function revive(n) { ids(n).forEach(id => { n.stands[id].perks = n.perks; }); return n; }
+export function revive(n) { n.grove ||= newGrove(); ids(n).forEach(id => { n.stands[id].perks = n.perks; }); return n; }
 // מי ששיחק בעונות: העונה שבאמצע וכל עיר עם כוכבים הופכות לדוכנים, והקופות מתאחדות
 export function migrate(season, chain, best, rnd = Math.random) {
   const n = newNet(), OLD = [400, 900, 3000];

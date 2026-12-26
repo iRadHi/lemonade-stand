@@ -6,6 +6,7 @@ import { load, save } from '../save.js';
 import { pop, coin, happy } from '../audio.js';
 import { screen, dialog, num } from './dom.js';
 import { map, board, journal, did, network, city, netHud, rivalText, ready, wearBox } from './cities.js';
+import { grove, groveRow, groveNews } from './grove.js';
 
 const SAY = {
   perfect: '😍 מושלם!', lemonHigh: '😖 חמוץ מדי!', lemonLow: '😕 חסר לימון', sugarHigh: '😝 מתוק מדי!', sugarLow: '😕 לא מספיק מתוק',
@@ -52,9 +53,11 @@ export async function regular(world, panel, hud, toMap) {
     const many = () => C.ids(n).length > 1;
     let at = toMap || !C.ids(n).length ? 'map' : many() ? 'board' : C.ids(n)[0];
     toMap = false;
+    let from = 'map';
     for (;;) {
       if (at === 'go') return;
-      if (at === 'map' || at === 'board') { at = await (at === 'map' ? map : board)(panel, hud, n, keep); continue; }
+      if (at === 'grove') { await grove(world, panel, hud, n, keep); at = from; continue; }
+      if (at === 'map' || at === 'board') { from = at; at = await (at === 'map' ? map : board)(panel, hud, n, keep); continue; }
       if (at.startsWith('shop-')) { use(at.slice(5)); await morningShop(); at = 'board'; continue; }
       const id = at;
       use(id); C.enter(n, id); world.clear(); dress(); showHud(); panel.scrollTop = 0; keep();
@@ -124,6 +127,7 @@ export async function regular(world, panel, hud, toMap) {
         <small class="m-units">לימון וסוכר לקנקן של 8 כוסות, קרח לכל כוס. כוס ריקה: ${shekel(E.prices(s).cup)}</small>
         <div class="steps two">${step('cups', '🥤', `כוסות <small>עד ${E.maxCups(s)}</small>`, '', 5)}${step('price', '🏷️', 'מחיר', ' ₪')}</div>
         ${budget(unit)}
+        ${C.harvest(n) ? `<p class="m-news down"><i>🌳</i>הפרדס ייתן לדוכנים היום עד ${num(C.harvest(n))} לימונים. בערב יחזור הכסף על הלימונים שבכוסות שנמכרו.</p>` : ''}
         ${why ? `<p class="m-limit">${why}</p>` : ''}
         ${own ? `<div class="m-staff"><span>🧑‍🍳 עובדים היום <small>${WAGE} ₪ ליום לכל אחד</small></span><button data-act="staff--1" aria-label="פחות עובדים" ${E.staff(s) ? '' : 'disabled'}>−</button><output>${E.staff(s)}</output><button data-act="staff-1" aria-label="עוד עובדים" ${E.canHire(s) ? '' : 'disabled'}>+</button></div>` : ''}
         ${order ? `<p class="m-order ${p.cups < order ? 'bad' : ''}">🎂 ${p.cups < order ? `להזמנה צריך ${order} כוסות!` : `${order} כוסות להזמנה, ${p.cups - order} למכירה`}</p>` : ''}
@@ -247,6 +251,7 @@ export async function regular(world, panel, hud, toMap) {
       if (act === 'next') break;
       if (act === 'net') { await network(panel, n, () => { keep(); hud.innerHTML = netHud(n); }); continue; }
       if (act === 'log') { await journal(panel, n); continue; }
+      if (act === 'grove') { await grove(world, panel, hud, n, keep); use(n.watch || C.ids(n)[0]); dress(); showHud(); continue; }
       if (!many) { await shop(); continue; }
       // נכנסים לסיכום של דוכן אחד. דוכן שהיה סגור נפתח ישר בחנות
       const direct = act.startsWith('shop-');
@@ -261,7 +266,7 @@ export async function regular(world, panel, hud, toMap) {
   // מה שקורה רק ברמת הרשת
   function extras() {
     const r = n.report;
-    return `${r.gift ? `<p class="n-say"><span>👵</span>סבתא נתנה ${r.gift} ₪ כדי שתמשיכו. היא עוזרת לכל היותר פעם בשבוע.</p>` : ''}${r.repaid ? `<p class="n-say"><span>🏦</span>החזרנו ${r.repaid} ₪ מההלוואה. ${n.loan ? `נשארו ${n.loan} ₪.` : 'זהו, הכול הוחזר!'}</p>` : ''}`;
+    return `${r.gift ? `<p class="n-say"><span>👵</span>סבתא נתנה ${r.gift} ₪ כדי שתמשיכו. היא עוזרת לכל היותר פעם בשבוע.</p>` : ''}${r.repaid ? `<p class="n-say"><span>🏦</span>החזרנו ${r.repaid} ₪ מההלוואה. ${n.loan ? `נשארו ${n.loan} ₪.` : 'זהו, הכול הוחזר!'}</p>` : ''}${groveNews(r.grove)}${groveRow(n)}`;
   }
   // סיכום של כל הדוכנים
   function overview(first) {
@@ -289,7 +294,7 @@ export async function regular(world, panel, hud, toMap) {
     const done = screen(panel, () => `
       <div class="n-top"><span>${part ? `${E.cityOf(s).icon} ${E.cityOf(s).name}` : `יום ${n.day} הסתיים`}</span><span>${SKIES[s.weather.sky].icon} ${s.weather.temp}°</span></div>
       <div class="n-hero ${r.profit < 0 ? 'loss' : ''}"><small>${r.profit < 0 ? 'הפסדנו היום' : 'הרווחנו היום'}</small><strong><span data-count="${Math.abs(r.profit)}">${num(Math.abs(r.profit))}</span> ₪</strong></div>
-      <div class="n-money"><span>מכירות${sign(r.income)}</span><span>מצרכים${sign(-r.cost)}</span>${r.rent ? `<span>שכירות${sign(-r.rent)}</span>` : ''}${r.wage ? `<span>שכר${sign(-r.wage)}</span>` : ''}${r.boss ? `<span>מנהל${sign(-r.boss)}</span>` : ''}${r.ad ? `<span>פרסום${sign(-r.ad)}</span>` : ''}${r.orderPay ? `<span>הזמנה${sign(r.orderPay)}</span>` : ''}${r.refund ? `<span>שאריות${sign(r.refund)}</span>` : ''}</div>
+      <div class="n-money"><span>מכירות${sign(r.income)}</span><span>מצרכים${sign(-r.cost)}</span>${r.rent ? `<span>שכירות${sign(-r.rent)}</span>` : ''}${r.wage ? `<span>שכר${sign(-r.wage)}</span>` : ''}${r.boss ? `<span>מנהל${sign(-r.boss)}</span>` : ''}${r.ad ? `<span>פרסום${sign(-r.ad)}</span>` : ''}${r.orderPay ? `<span>הזמנה${sign(r.orderPay)}</span>` : ''}${r.grove ? `<span>מהפרדס${sign(r.grove)}</span>` : ''}${r.refund ? `<span>שאריות${sign(r.refund)}</span>` : ''}</div>
       ${r.visitors ? `<section><h3>${r.visitors} אנשים התעניינו</h3><div class="n-crowd">${parts.map(([c, v]) => `<i class="${c}" style="flex-grow:${v}"></i>`).join('')}</div>
       <div class="n-keys">${parts.map(([c, v, t]) => `<span class="${c}"><b>${v}</b> ${t}</span>`).join('')}</div></section>` : ''}
       ${r.sold && r.diff ? `<section><h3>מה אמרו על הטעם</h3><div class="n-taste">${[['lemon', '🍋', 'לימון'], ['sugar', '🥄', 'סוכר'], ['ice', '🧊', 'קרח']].map(([k, i, t]) => { const v = r.diff[k]; return `<span class="${v ? '' : 'ok'}">${i} ${t}<b>${!v ? '✓ בול' : `${Math.abs(v) > 1 ? 'הרבה ' : 'קצת '}${v > 0 ? 'יותר מדי' : 'פחות מדי'}`}</b></span>`; }).join('')}</div></section>` : ''}

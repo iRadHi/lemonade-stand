@@ -53,6 +53,9 @@ export const PERKS = {
   forecast: { icon: '🛰️', name: 'תחזית טובה', price: [250], each: 0.15, info: 'תחזית מדויקת ב־15% יותר' }
 };
 
+// הפרדס: משלמים בחלקים. בכל לילה צומחים base לימונים ועוד grow ממה שנשאר על העצים, עד max. keep: כמה משאירים כשנותנים לדוכנים. leave: כסף שתמיד נשאר בקופה ליום עצמו. market: מחיר ללימון בשוק, מתחלף כל בוקר
+export const GROVE = { price: 8000, leave: 300, start: 800, max: 800, base: 60, grow: 0.3, keep: 560, market: [0.5, 0.7, 0.9, 1.1, 1.4, 1.8, 2.4, 3] };
+
 export const ADS = {
   paper: { icon: '📰', name: 'עיתון', price: 40, boost: 0.25, days: 1 },
   radio: { icon: '📻', name: 'רדיו', price: 100, boost: 0.5, days: 2 },

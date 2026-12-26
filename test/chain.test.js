@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as C from '../src/rules/chain.js';
 import * as E from '../src/rules/economy.js';
-import { BOSSES, CITIES, LOAN, LOG, MONTH, PERKS, SETUP } from '../src/rules/data.js';
+import { BOSSES, CITIES, GROVE, LOAN, LOG, MONTH, PERKS, SETUP } from '../src/rules/data.js';
 import { seeded } from './rnd.js';
 import { chainStats, mature, routine } from './sim.js';
 
@@ -155,4 +155,28 @@ test('פרסום חוזר נחלש, ואחרי שבוע בלעדיו חוזר ל
 });
 test('איזון: שגרה קבועה מרוויחה פחות ממנהל, ומי שמתכנן כל יום מרוויח הכי הרבה', () => {
   for (const c of ['home', 'telaviv']) { const [lazy, boss, smart] = ['lazy', 'senior', 'smart'].map(w => routine(w, c, 6)); assert.ok(lazy < boss && smart > boss * 1.5, `${c} ${lazy} ${boss} ${smart}`); }
+});
+
+const orchard = (n, lemons = GROVE.max) => { n.grove = { paid: GROVE.price, lemons, pick: 'stands', market: 3 }; return n; };
+test('פרדס: משלמים בחלקים, אף פעם לא יותר מהפנוי או מהמחיר', () => {
+  const n = net(3000 + GROVE.leave); assert.ok(!C.payGrove(n, 3001)); assert.ok(!C.payGrove(n, 0)); assert.ok(C.payGrove(n, 3000)); assert.equal(n.cash, GROVE.leave); assert.equal(C.groveStage(n), 1); assert.ok(!C.grown(n)); assert.equal(C.harvest(n), 0);
+  n.cash = 1000; plan(n, 'home', { cups: 30 }); const free = C.spare(n); assert.ok(free < 1000 - GROVE.leave && !C.payGrove(n, free + 1)); assert.ok(C.payGrove(n, free)); assert.equal(n.cash, 1000 - free); n.cash = 9000; C.payGrove(n, 9000); assert.equal(n.cash, 9000 - (5000 - free)); assert.ok(C.grown(n)); assert.equal(C.groveStage(n), 3); assert.equal(n.grove.lemons, GROVE.start); assert.ok(!C.payGrove(n, 1));
+});
+test('פרדס: לימונים לדוכנים חוסכים כסף, והקופה תמיד מסתדרת', () => {
+  const rnd = seeded(4), n = orchard(net(9000, ['home', 'haifa', 'eilat'])); n.stands.haifa.boss = { id: 'senior', budget: 0 }; let gave = 0;
+  for (let i = 0; i < 40; i++) {
+    plan(n, 'home', { cups: 40 }); n.grove.pick = i % 12 ? 'stands' : 'sell'; const cash = n.cash, had = n.grove.lemons, most = C.harvest(n), price = n.grove.market; C.openDay(n, rnd); const g = n.report.grove;
+    assert.equal(n.cash, cash + n.report.sum + n.report.gift - n.report.repaid); assert.equal(n.grove.lemons, had - g.lemons); assert.ok(n.grove.lemons >= 0);
+    if (i % 12) { assert.ok(g.lemons <= most); gave += g.lemons; } else { assert.equal(g.lemons, had); assert.equal(g.worth, Math.round(had * price)); assert.ok(!n.stands.home.report.grove); }
+    C.nextDay(n, rnd); assert.equal(n.grove.pick, 'stands'); assert.ok(n.grove.lemons <= GROVE.max && GROVE.market.includes(n.grove.market));
+  }
+  assert.ok(gave > 0);
+});
+test('פרדס: כוסות שלא נמכרו לא מקבלות לימונים, ושמירה ישנה מקבלת שדה ריק', () => {
+  const n = orchard(net(9000)); plan(n, 'home', { cups: 40, price: 12, lemon: 8 }); C.openDay(n, seeded(2)); const r = n.stands.home.report; assert.equal(n.report.grove.lemons, Math.round((r.sold + r.given) * 8 / 8));
+  const old = net(100); delete old.grove; C.revive(old); assert.equal(C.groveStage(old), 0); assert.equal(C.harvest(old), 0);
+});
+test('פרדס: למכור רק כשהמחיר גבוה משתלם יותר מלא לגעת, ולמכור תמיד משתלם פחות', () => {
+  const run = when => { const rnd = seeded(9); let left = GROVE.max, sum = 0; for (let i = 0; i < 6000; i++) { const m = GROVE.market[Math.floor(rnd() * GROVE.market.length)], sell = when(m, left), take = sell ? left : Math.max(0, left - GROVE.keep); sum += take * (sell ? m : 1); left = C.overnight(left - take); } return sum / 6000; };
+  const never = run(() => false), always = run(() => true), wise = run((m, left) => m >= 2.4 && left > GROVE.max * 0.6); assert.ok(always < never * 0.6 && wise > never * 1.2, [always, never, wise].join());
 });
