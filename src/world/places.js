@@ -8,7 +8,7 @@ const maker = seed => { const R = rng(seed), P = []; return { R, P, add: (g, c, 
 const wall = (w, h, d) => new T.BoxGeometry(w, h, d);
 
 /* מים: אותם גלים בצבע ובגובה */
-function water(w, d, shore) {
+export function water(w, d, shore) {
   const g = new T.PlaneGeometry(w, d, 60, 40); g.rotateX(-Math.PI / 2);
   const m = new T.MeshStandardMaterial({ color: '#2aa7c9', roughness: 0.16, metalness: 0.05 });
   m.onBeforeCompile = s => {

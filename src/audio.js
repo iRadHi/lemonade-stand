@@ -86,7 +86,7 @@ const LINE = [ // לחן מקורי: שמונה תיבות של שמיניות, 
 const hz = n => 261.63 * 2 ** (n / 12);
 function pluck(n, at, vol, len = 0.7) { tone(hz(n), at, len, { type: 'triangle', bus: mus, vol }); tone(hz(n + 12), at, len * 0.4, { bus: mus, vol: vol * 0.35 }); }
 function tune(now) {
-  const lazy = scene.night || scene.place === 'mall', half = 60 / (lazy ? 84 : 104) / 2, key = { home: 0, park: 2, beach: 5, mall: -2 }[scene.place];
+  const lazy = scene.night || scene.place === 'mall', half = 60 / (lazy ? 84 : 104) / 2, key = { home: 0, park: 2, beach: 5, mall: -2, carmel: 3 }[scene.place];
   if (next < now) next = now + 0.05;
   for (; next < now + 0.3; next += half, step++) {
     const bar = (step >> 3) % 8, i = step % 8, c = CHORDS[bar], at = next - now + (i % 2 ? half * 0.14 : 0);

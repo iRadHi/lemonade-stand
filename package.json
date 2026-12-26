@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite --host",
     "build": "vite build",
-    "test": "node --test test/economy.test.js test/kid.test.js",
+    "test": "node --test test/economy.test.js test/chain.test.js test/kid.test.js",
     "sim": "node test/sim.js"
   },
   "devDependencies": {

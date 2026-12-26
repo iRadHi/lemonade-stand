@@ -1,21 +1,28 @@
 // החוקים של המצב הרגיל. בלי DOM ובלי ציור. rnd מגיע מבחוץ, כדי שאפשר יהיה לבדוק
-import { DAYS, START, STARS, FORECAST_TRUTH, BASE_CAPACITY, GRANDMA, PRICES, LIMITS, SKIES, PLACES, UPGRADES, ADS, EVENT, EVENTS, WAGE, STAND_PAYS } from './data.js';
+import { DAYS, START, STARS, BASE_CAPACITY, GRANDMA, PRICES, LIMITS, SKIES, CITIES, PERKS, UPGRADES, ADS, EVENT, EVENTS, WAGE, STAND_PAYS } from './data.js';
 
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-function rollWeather(rnd) {
-  let r = rnd(), id = 'sun';
-  for (const k in SKIES) { r -= SKIES[k].chance; if (r < 0) { id = k; break; } }
+// העונה מתקיימת בעיר אחת. בשמירות ישנות אין עיר, וזו עיר הבית. perks: שיפורי הרשת שנקנו
+export const cityOf = s => CITIES.find(c => c.id === s.city) || CITIES[0];
+export const places = s => cityOf(s).places;
+const perk = (s, id) => (s.perks?.[id] || 0) * PERKS[id].each;
+export const truth = s => cityOf(s).truth + perk(s, 'forecast');
+
+function rollWeather(s, rnd) {
+  const chance = cityOf(s).chance; let r = rnd(), id = 'sun';
+  for (const k in SKIES) { r -= chance?.[k] ?? SKIES[k].chance; if (r < 0) { id = k; break; } }
   const [a, b] = SKIES[id].temp;
   return { sky: id, temp: a + Math.floor(rnd() * (b - a + 1)) };
 }
 
-export function newSeason(rnd = Math.random) {
+export function newSeason(rnd = Math.random, { city = 'home', perks = {}, boost = 0 } = {}) {
   const shift = () => Math.floor(rnd() * 3) - 1;
   const s = {
+    city, perks,
     // הטעם האהוב בכל מקום נקבע בתחילת העונה ולא משתנה עד סופה. learned: מה כבר גילינו עליו
-    tastes: Object.fromEntries(PLACES.map(L => [L.id, { lemon: L.lemon + shift(), sugar: L.sugar + shift() }])), learned: {}, ad: null, cheap: 0, event: null,
-    day: 0, phase: 'morning', cash: START.cash, rep: START.rep, up: {}, grandma: false, report: null,
+    tastes: Object.fromEntries(places({ city }).map(L => [L.id, { lemon: L.lemon + shift(), sugar: L.sugar + shift() }])), learned: {}, ad: null, cheap: 0, event: null,
+    day: 0, phase: 'morning', cash: START.cash + boost, rep: START.rep + perk({ perks }, 'brand'), up: {}, grandma: false, report: null,
     plan: { place: 0, lemon: 5, sugar: 4, ice: 2, cups: 30, price: 4, ad: null },
     want: 30      // כמה כוסות השחקן ביקש. ביום עני מכינים פחות, וכשיש כסף חוזרים לכמות הזו
   };
@@ -31,8 +38,8 @@ export function nextDay(s, rnd = Math.random) {
     s.weather = { sky: 'sun', temp: 28 };
     s.forecast = s.weather;
   } else {
-    s.weather = rollWeather(rnd);
-    s.forecast = rnd() < FORECAST_TRUTH ? s.weather : rollWeather(rnd);
+    s.weather = rollWeather(s, rnd);
+    s.forecast = rnd() < truth(s) ? s.weather : rollWeather(s, rnd);
   }
   s.plan.staff = level(s, 'helper');
   delete s.crew;
@@ -45,24 +52,25 @@ export const idealIce = temp => clamp(Math.round((temp - 16) / 5), 0, 4);
 const isEvent = (s, id, place) => !!s.event && s.event.id === id && (!place || s.event.place === place.id);
 export const tasteOf = (s, place) => s.tastes?.[place.id] || place;     // בשמירות ישנות אין טעמים משלהן
 export const weatherAt = (place, w) => place.indoor || w;
-// מחירי המצרכים היום
-export const prices = s => Object.fromEntries(Object.entries(PRICES).map(([k, v]) => [k, v * (k === 'lemon' && isEvent(s, 'lemons') ? EVENT.lemon : 1) * (s.cheap ? EVENT.dealCut : 1)]));
+// המחיר הרגיל של המצרכים, והמחיר היום
+export const basePrices = s => Object.fromEntries(Object.entries(PRICES).map(([k, v]) => [k, v * (1 - perk(s, 'supplier'))]));
+export const prices = s => Object.fromEntries(Object.entries(basePrices(s)).map(([k, v]) => [k, v * (k === 'lemon' && isEvent(s, 'lemons') ? EVENT.lemon : 1) * (s.cheap ? EVENT.dealCut : 1)]));
 export const unitCost = (p, s) => { const c = prices(s); return (p.lemon * c.lemon + p.sugar * c.sugar) / 8 + c.cup + p.ice * c.ice; };
 // מה התייקר ומה הוזל מאז אתמול: [{ id, from, to }]
-export const priceMoves = s => { const c = prices(s), was = s.was || PRICES; return Object.keys(PRICES).filter(k => Math.abs(c[k] - was[k]) > 0.001).map(id => ({ id, from: was[id], to: c[id] })); };
+export const priceMoves = s => { const c = prices(s), was = s.was || basePrices(s); return Object.keys(PRICES).filter(k => Math.abs(c[k] - was[k]) > 0.001).map(id => ({ id, from: was[id], to: c[id] })); };
 export const adCost = s => (s.plan.ad && !s.ad ? ADS[s.plan.ad].price : 0);
 // ההמלצה למקום ולמזג אוויר. לפני ניסיון: מה שידוע על המקום, בערך. אחרי יום אחד: לפי מה שהלקוחות אמרו
 export function advice(s, place, w) {
   const know = s.learned?.[place.id];
   return { lemon: (know || place).lemon, sugar: (know || place).sugar, ice: idealIce(weatherAt(place, w).temp), sure: !!know };
 }
-export const canAdvertise = (s, id) => !s.ad && s.cash >= ADS[id].price + PLACES[s.plan.place].rent;
+export const canAdvertise = (s, id) => !s.ad && s.cash >= ADS[id].price + places(s)[s.plan.place].rent;
 export const ordered = s => (isEvent(s, 'order') && s.event.yes ? s.event.cups : 0);
 
 function rollEvent(s, rnd) {
   const last = s.event?.id, roll = rnd(), pick = rnd(), a = rnd(), b = rnd();
   if (s.day < EVENT.from || roll > EVENT.chance) return null;
-  const open = PLACES.filter((L, i) => placeOpen(s, i)), cap = capacity(s), price = Math.round(cap * 0.7 / 5) * 5;
+  const open = places(s).filter((L, i) => placeOpen(s, i)), cap = capacity(s), price = Math.round(cap * 0.7 / 5) * 5;
   const ids = Object.keys(EVENTS).filter(id => id !== last && (id !== 'deal' || (!s.cheap && s.cash >= price * 2 && s.day < DAYS - 1)) && (id !== 'rival' || open.length > 1));
   const e = { id: ids[Math.floor(pick * ids.length)] };
   if (e.id === 'bus' || e.id === 'rival') e.place = open[Math.floor(a * open.length)].id;
@@ -82,12 +90,12 @@ export const staff = s => Math.min(s.plan.staff ?? level(s, 'helper'), level(s, 
 export const wages = s => staff(s) * WAGE;
 export const fullCapacity = s => Object.keys(UPGRADES).reduce((n, id) => n + level(s, id) * (UPGRADES[id].cups || 0), BASE_CAPACITY);
 export const capacity = s => fullCapacity(s) - (level(s, 'helper') - staff(s)) * UPGRADES.helper.cups;
-export const placeOpen = (s, i) => (i === 0 || s.cash >= PLACES[i].rent + 20);
+export const placeOpen = (s, i) => (i === 0 || s.cash >= places(s)[i].rent + 20);
 // כמה כסף נשאר למצרכים אחרי שכירות, פרסום ושכר, ולכמה כוסות הוא מספיק
-export const forGoods = s => s.cash - PLACES[s.plan.place].rent - adCost(s) - wages(s);
+export const forGoods = s => s.cash - places(s)[s.plan.place].rent - adCost(s) - wages(s);
 export const affordable = s => Math.max(0, Math.floor(forGoods(s) / unitCost(s.plan, s)));
 export const maxCups = s => Math.min(affordable(s), capacity(s));
-export const canHire = s => staff(s) < level(s, 'helper') && s.cash >= PLACES[s.plan.place].rent + adCost(s) + wages(s) + WAGE;
+export const canHire = s => staff(s) < level(s, 'helper') && s.cash >= places(s)[s.plan.place].rent + adCost(s) + wages(s) + WAGE;
 
 // שומר שהתוכנית תהיה אפשרית: מיקום פתוח, ערכים בטווח, ולא יותר כוסות ממה שיש כסף וזמן להכין
 export function fitPlan(s) {
@@ -95,7 +103,7 @@ export function fitPlan(s) {
   if (!placeOpen(s, p.place)) p.place = 0;
   if (p.ad && !canAdvertise(s, p.ad)) p.ad = null;
   p.staff = staff(s);
-  while (p.staff && s.cash < PLACES[p.place].rent + adCost(s) + wages(s)) p.staff--;
+  while (p.staff && s.cash < places(s)[p.place].rent + adCost(s) + wages(s)) p.staff--;
   for (const k in LIMITS) p[k] = clamp(p[k], ...LIMITS[k]);
   p.cups = clamp(p.cups, 0, maxCups(s));
 }
@@ -126,7 +134,7 @@ function complaint(d) {
 // היום מחושב בבת אחת ונשמר מיד. המסך רק מציג את רשימת הלקוחות
 export function openDay(s, rnd = Math.random) {
   fitPlan(s);
-  const p = s.plan, place = PLACES[p.place], w = weatherAt(place, s.weather), unit = unitCost(p, s), cap = capacity(s), love = tasteOf(s, place), ad = adCost(s), wage = wages(s);
+  const p = s.plan, place = places(s)[p.place], w = weatherAt(place, s.weather), unit = unitCost(p, s), cap = capacity(s), love = tasteOf(s, place), ad = adCost(s), wage = wages(s);
   s.was = prices(s);
   const before = s.cash, repBefore = s.rep, made = p.cups, cost = Math.round(made * unit);
   const diff = { lemon: p.lemon - love.lemon, sugar: p.sugar - love.sugar, ice: p.ice - idealIce(w.temp) };
@@ -196,4 +204,5 @@ export function buyUpgrade(s, id) {
 }
 
 export const isLastDay = s => s.day >= DAYS;
-export const stars = cash => STARS.filter(v => cash >= v).length;
+export const goals = s => cityOf(s).goals;
+export const stars = (cash, to = STARS) => to.filter(v => cash >= v).length;

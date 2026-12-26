@@ -25,6 +25,29 @@ export const PLACES = [
   { id: 'mall', icon: '🏬', name: 'הקניון', rent: 150, crowd: 130, pays: 7, lemon: 4, sugar: 5, indoor: { sky: 'sun', temp: 24 }, picky: 1.4 }
 ];
 
+// הערים, לפי הסדר שבו הן נפתחות. scene: איזו סביבה בעולם. soon: עוד לא בנויה
+export const CITIES = [
+  { id: 'home', icon: '🏡', name: 'עיר הבית', info: 'השכונה שבה הכול התחיל', truth: FORECAST_TRUTH, goals: STARS, places: PLACES },
+  { id: 'haifa', icon: '⛰️', name: 'חיפה', info: 'הרבה גשם, והתחזית טועה הרבה', truth: 0.6, goals: [350, 800, 2600], chance: { sun: 0.33, cloud: 0.24, heat: 0.1, rain: 0.33 },
+    places: [{ ...PLACES[0], id: 'carmel', icon: '⛰️', name: 'הכרמל' }, { ...PLACES[1], name: 'גן העיר' }, { ...PLACES[2], name: 'חוף הכרמל' }, PLACES[3]] },
+  { id: 'jerusalem', icon: '🕌', name: 'ירושלים', info: 'לקוחות בררנים שמשלמים יותר', soon: true },
+  { id: 'eilat', icon: '🐠', name: 'אילת', info: 'תמיד חם, והקרח יקר', soon: true },
+  { id: 'telaviv', icon: '🌆', name: 'תל אביב', info: 'קהל ענק, שכירות גבוהה ומתחרה קבוע', soon: true }
+];
+// הדוכנים שנשארים מאחור
+export const INCOME = [0, 30, 50, 90];      // ליום, לפי הכוכבים
+export const BOSSES = {
+  junior: { icon: '🧢', name: 'מנהל מתחיל', wage: 5, trouble: 0.3, fail: 0.5, sulk: 0.3 },
+  senior: { icon: '🎩', name: 'מנהל מנוסה', wage: 15, trouble: 0.05, fail: 0.1, sulk: 0.8 }
+};
+export const ASK = { chance: 0.4, rival: 35, fix: 25, broken: 0.5 };
+export const BOOSTS = [0, 50, 100, 150];    // כסף התחלתי לעונה חדשה, מקופת הרשת
+export const PERKS = {
+  supplier: { icon: '📦', name: 'ספק של הרשת', price: [150, 300], each: 0.1, info: 'מצרכים זולים ב־10%' },
+  brand: { icon: '💛', name: 'מותג מוכר', price: [100, 200], each: 8, info: '+8 מוניטין בתחילת עונה' },
+  forecast: { icon: '🛰️', name: 'תחזית טובה', price: [120], each: 0.15, info: 'תחזית מדויקת ב־15% יותר' }
+};
+
 export const ADS = {
   paper: { icon: '📰', name: 'עיתון', price: 40, boost: 0.25, days: 1 },
   radio: { icon: '📻', name: 'רדיו', price: 100, boost: 0.5, days: 2 },

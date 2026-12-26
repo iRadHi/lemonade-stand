@@ -1,9 +1,12 @@
 import '@fontsource-variable/rubik';
 import './style.css';
 import { createWorld } from './world/world.js';
-import { regular, gearOf, iconsOf } from './ui/regular.js';
+import { regular, gearOf, iconsOf, loadChain } from './ui/regular.js';
 import { kid } from './ui/kid.js';
 import { newKid } from './rules/kid.js';
+import { total } from './rules/chain.js';
+import { cityOf, places } from './rules/economy.js';
+import { CITIES } from './rules/data.js';
 import { load, save } from './save.js';
 import { soundOn, musicOn, setSound, setMusic, pop } from './audio.js';
 import { say, hasVoice } from './speech.js';
@@ -24,19 +27,20 @@ showMute();
 
 function home() {
   app.classList.add('at-home');
-  const s = load('regular'), best = load('best');
-  world.view('home'); world.weather('sun'); world.stand(s ? iconsOf(s) : []); world.gear(s ? gearOf(s) : {}); world.size(s ? +(s.up.stand || 0) : 0); visitors();
+  const s = load('regular'), stars = total(loadChain()), going = s && (s.day > 1 || stars);
+  world.place(s ? places(s)[0].id : 'home'); world.view('home'); world.weather('sun'); world.stand(s ? iconsOf(s) : []); world.gear(s ? gearOf(s) : {}); world.size(s ? +(s.up.stand || 0) : 0); visitors();
   panel.innerHTML = `<h1>דוכן הלימונדה</h1>
-    <button class="mode big" data-mode="regular"><i>🍋</i><span>${s && s.day > 1 ? `ממשיכים, יום ${s.day}` : 'משחקים'}<small>${s && s.day > 1 ? `${num(s.cash)} ₪ בקופה` : 'מנהלים דוכן במשך 14 ימים'}</small></span></button>
+    <button class="mode big" data-mode="regular"><i>🍋</i><span>${going ? `ממשיכים, יום ${s.day}` : 'משחקים'}<small>${going ? `${cityOf(s).name}, ${num(s.cash)} ₪ בקופה` : stars ? 'בוחרים עיר ומתחילים עונה' : 'מנהלים דוכן במשך 14 ימים'}</small></span></button>
     <button class="mode" data-mode="kid"><i>🧒</i><span>צעירים<small>סופרים ומכינים לימונדה</small></span></button>
-    <div class="row">${s && s.day > 1 ? '<button class="link" data-new>עונה חדשה</button>' : ''}${canInstall() ? '<button class="link" data-install>📲 למסך הבית</button>' : ''}<button class="link" data-parents>להורים</button></div>${best ? `<p class="best">השיא: ${num(best)} ₪</p>` : ''}`;
-  panel.querySelectorAll('[data-mode]').forEach(b => { b.onclick = () => {
+    <div class="row">${going || stars ? '<button class="link" data-map>🗺️ מפה</button>' : ''}${canInstall() ? '<button class="link" data-install>📲 למסך הבית</button>' : ''}<button class="link" data-parents>להורים</button></div>${stars ? `<p class="best">⭐ ${stars} מתוך ${CITIES.length * 3} כוכבים</p>` : ''}`;
+  const enter = (mode, toMap) => {
     app.classList.remove('at-home'); world.clear(); header.hidden = false; panel.innerHTML = '';
-    app.dataset.mode = b.dataset.mode;
-    (b.dataset.mode === 'kid' ? kid : regular)(world, panel, hud);
-  }; });
-  const fresh = panel.querySelector('[data-new]');
-  if (fresh) fresh.onclick = async () => { if (await dialog('<h2>להתחיל עונה חדשה?</h2><p>העונה הנוכחית תימחק. השיא נשמר.</p>', ['מתחילים מחדש', 'ביטול']) === 0) { save('regular', null); home(); } };
+    app.dataset.mode = mode;
+    (mode === 'kid' ? kid : regular)(world, panel, hud, toMap);
+  };
+  panel.querySelectorAll('[data-mode]').forEach(b => { b.onclick = () => enter(b.dataset.mode); });
+  const cities = panel.querySelector('[data-map]');
+  if (cities) cities.onclick = () => enter('regular', true);
   const add = panel.querySelector('[data-install]');
   if (add) add.onclick = () => install().then(home);
   // שער להורים: לחיצה ארוכה
