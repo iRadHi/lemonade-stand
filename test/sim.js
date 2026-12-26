@@ -1,7 +1,7 @@
 // בוטים שמשחקים ימים רבים, כדי לבדוק איזון: npm run sim
 import * as E from '../src/rules/economy.js';
 import * as C from '../src/rules/chain.js';
-import { ADS, PERKS, BUDGETS, GROVE, FESTS, TRUCK } from '../src/rules/data.js';
+import { ADS, PERKS, BUDGETS, GROVE, FESTS, TRUCK, FACTORY } from '../src/rules/data.js';
 import { seeded } from './rnd.js';
 
 // רמה נוספת קונים רק אם אתמול הקיבולת נגמרה (s.full)
@@ -71,7 +71,7 @@ export function chain(bot, how, days, rnd, start = 'home', towns = ['home', 'hai
       const s = C.enter(n, id), before = s.cash; s.short = true; Object.assign(s.plan, BOTS[bot](s, rnd)); n.cash += s.cash - before;
       s.want = s.plan.cups; E.fitPlan(s); s.ready = true;
     }
-    if (projects) { n.grove.pick = projects.grove(n); if (n.truck.offers) C.send(n, ...projects.truck(n)); }
+    if (projects) { n.grove.pick = projects.grove(n); if (n.truck.offers) C.send(n, ...projects.truck(n)); if (C.built(n, 'factory')) projects.factory(n); }
     C.openDay(n, rnd);
     for (const id of all) {
       const s = n.stands[id]; if (s.report) { s.full = s.report.queue > 0; s.last = { place: s.plan.place, hint: s.report.hint }; }
@@ -79,8 +79,10 @@ export function chain(bot, how, days, rnd, start = 'home', towns = ['home', 'hai
       if (s.full || !Object.keys(s.up).length) for (const up of ['juicer', 'sign', 'helper', 'stand']) if (E.nextPrice(s, up) && n.cash > 150 + E.nextPrice(s, up)) { C.buyUpgrade(n, s, up); break; }
     }
     const goal = projects && towns.every(t => n.stands[t]) && C.nextProject(n);
-    if (goal && n.cash > 1000) { C.pay(n, goal, n.cash - 800); if (C.built(n, goal)) log[goal] = n.day; }
+    const hold = C.built(n, 'truck') ? 4000 : 800;          // שומרים כסף לנסיעה לפסטיבל
+    if (goal && n.cash > hold + 200) { C.pay(n, goal, n.cash - hold); if (C.built(n, goal)) log[goal] = n.day; }
     if (n.report.truck) (log.trips ||= []).push(n.report.truck.profit);
+    if (n.report.factory?.end) (log.deals ||= []).push(n.report.factory.end.profit);
     if (C.grown(n)) { log.picked = (log.picked || 0) + n.report.grove.lemons; log.worth = (log.worth || 0) + n.report.grove.worth; log.days = (log.days || 0) + 1; }
     for (const k in PERKS) if (n.cash > 600 + C.nextPerk(n, k)) C.buyPerk(n, k);
     if (n.day % 10 === 0) log.cash[n.day] = n.cash;
@@ -132,12 +134,13 @@ export function routine(who, city = 'home', runs = 12) {
 // איך בוחרים בפרדס ובמשאית. lazy: תמיד הפסטיבל הראשון וחצי משאית. wise: לפי מה שהמסך מראה
 const middle = r => (r[0] + r[1]) / 2, worth = (n, o) => { const f = FESTS[o.kind]; return Math.min(TRUCK.max, middle(C.expect(n, o))) * (f.price - TRUCK.unit) - f.fee; };
 const PICK = {
-  lazy: { grove: () => 'stands', truck: () => [0, 400] },
-  wise: { grove: n => (n.grove.market >= 2.4 && n.grove.lemons > GROVE.max * 0.6 ? 'sell' : 'stands'), truck: n => { const [a, b] = n.truck.offers.map(o => worth(n, o)), at = b > a ? 1 : 0, r = C.expect(n, n.truck.offers[at]); return Math.max(a, b) > 0 ? [at, Math.round((r[0] + (r[1] - r[0]) * 0.7) / TRUCK.step) * TRUCK.step] : [null]; } }
+  lazy: { grove: () => 'stands', truck: () => [0, 400], factory: n => { if (C.mustSign(n)) C.sign(n, 2); } },
+  wise: { grove: n => (n.grove.market >= 2.4 && n.grove.lemons > GROVE.max * 0.6 ? 'sell' : 'stands'), truck: n => { const [a, b] = n.truck.offers.map(o => worth(n, o)), at = b > a ? 1 : 0, r = C.expect(n, n.truck.offers[at]); return Math.max(a, b) > 0 ? [at, Math.round((r[0] + (r[1] - r[0]) * 0.7) / TRUCK.step) * TRUCK.step] : [null]; },
+    factory: n => { const f = n.factory; if (C.mustSign(n)) { const v = f.offers.map(o => { const d = { ...o, made: 0, left: FACTORY.days }; return Math.min(o.cups, C.heading(d)) * o.price - C.nights(d) * (FACTORY.night - FACTORY.extra * o.price) + Math.max(0, C.heading(d) - o.cups) * FACTORY.spare; }); C.sign(n, v.indexOf(Math.max(...v))); } if (C.nights(f.deal) >= f.deal.left) C.night(n, true); } }
 };
 export function projectStats(bot, p, runs = 8, days = 90) {
-  const rnd = seeded(11), all = Array.from({ length: runs }, () => chain(bot, 'hands', days, rnd, 'home', ['home', 'haifa', 'jerusalem', 'eilat', 'telaviv'], PICK[p])), trips = all.flatMap(l => l.trips || []);
-  return { grove: mid(all.map(l => l.grove)), truck: mid(all.map(l => l.truck)), orchard: Math.round(mid(all.map(l => l.worth / l.days))), trip: Math.round(trips.reduce((a, b) => a + b, 0) / trips.length), loss: Math.round(trips.filter(v => v < 0).length / trips.length * 100), cash: mid(all.map(l => l.n.cash)) };
+  const rnd = seeded(11), all = Array.from({ length: runs }, () => chain(bot, 'hands', days, rnd, 'home', ['home', 'haifa', 'jerusalem', 'eilat', 'telaviv'], PICK[p])), trips = all.flatMap(l => l.trips || []), deals = all.flatMap(l => l.deals || []);
+  return { grove: mid(all.map(l => l.grove)), truck: mid(all.map(l => l.truck)), factory: mid(all.map(l => l.factory)), park: mid(all.map(l => l.park)), deal: Math.round(deals.reduce((a, b) => a + b, 0) / deals.length), missed: Math.round(deals.filter(v => v < 1500).length / deals.length * 100), orchard: Math.round(mid(all.map(l => l.worth / l.days))), trip: Math.round(trips.reduce((a, b) => a + b, 0) / trips.length), loss: Math.round(trips.filter(v => v < 0).length / trips.length * 100), cash: mid(all.map(l => l.n.cash)) };
 }
 if (process.argv[1].endsWith('sim.js')) {
   for (const city of ['home', 'haifa']) for (const b in BOTS) console.log('14 ימים', city, b.padEnd(8), JSON.stringify(stats(b, 1000, { city })));

@@ -6,7 +6,7 @@ import { load, save } from '../save.js';
 import { pop, coin, happy } from '../audio.js';
 import { screen, dialog, num, el, refresh } from './dom.js';
 import { map, board, journal, did, network, city, netHud, rivalText, ready, wearBox } from './cities.js';
-import { project, projectRows, isProject, groveNews, truckNews, festivalShow } from './projects.js';
+import { project, projectRows, isProject, groveNews, truckNews, factoryNews, festivalShow, dealShow } from './projects.js';
 
 const SAY = {
   perfect: '😍 מושלם!', lemonHigh: '😖 חמוץ מדי!', lemonLow: '😕 חסר לימון', sugarHigh: '😝 מתוק מדי!', sugarLow: '😕 לא מספיק מתוק',
@@ -67,7 +67,8 @@ export async function regular(world, panel, hud, toMap) {
   for (;;) {
     keep(); world.clear();
     if (n.phase === 'morning') { await planDay(); cart.hidden = true; const crowds = C.openDay(n); keep(); if (n.watch) { use(n.watch); await day(crowds); }
-      if (n.report.truck) await festivalShow(world, panel, hud, n); }
+      if (n.report.truck) await festivalShow(world, panel, hud, n);
+      if (n.report.factory?.end) await dealShow(world, panel, hud, n); }
     use(n.watch || C.ids(n)[0]); world.clear(); dress(); showHud();
     await evening();
     if (C.monthEnds(n)) await monthEnd();
@@ -80,11 +81,12 @@ export async function regular(world, panel, hud, toMap) {
     let at = toMap || !C.ids(n).length ? 'map' : many() ? 'board' : C.ids(n)[0];
     toMap = false;
     let from = at === 'board' ? 'board' : 'map';
-    if (C.mustChoose(n)) at = 'truck';          // בוקר של פסטיבל: קודם בוחרים לאן נוסעים
+    // בוקר של פסטיבל או של חוזה חדש: קודם בוחרים
+    const first = [C.mustChoose(n) && 'truck', C.mustSign(n) && 'factory'].filter(Boolean); at = first.shift() || at;
     for (;;) {
       if (at === 'go') return;
       cart.hidden = !C.ids(n).length;
-      if (isProject(at)) { await project(at, world, panel, hud, n, keep); at = from; continue; }
+      if (isProject(at)) { await project(at, world, panel, hud, n, keep); at = first.shift() || from; continue; }
       if (at === 'map' || at === 'board') { from = at; at = await (at === 'map' ? map : board)(panel, hud, n, keep); continue; }
       if (at.startsWith('shop-')) { use(at.slice(5)); await morningShop(); at = 'board'; continue; }
       const id = at;
@@ -294,7 +296,7 @@ export async function regular(world, panel, hud, toMap) {
   // מה שקורה רק ברמת הרשת
   function extras() {
     const r = n.report;
-    return `${r.gift ? `<p class="n-say"><span>👵</span>סבתא נתנה ${r.gift} ₪ כדי שתמשיכו. היא עוזרת לכל היותר פעם בשבוע.</p>` : ''}${r.repaid ? `<p class="n-say"><span>🏦</span>החזרנו ${r.repaid} ₪ מההלוואה. ${n.loan ? `נשארו ${n.loan} ₪.` : 'זהו, הכול הוחזר!'}</p>` : ''}${groveNews(r.grove)}${truckNews(r.truck)}${projectRows(n)}`;
+    return `${r.gift ? `<p class="n-say"><span>👵</span>סבתא נתנה ${r.gift} ₪ כדי שתמשיכו. היא עוזרת לכל היותר פעם בשבוע.</p>` : ''}${r.repaid ? `<p class="n-say"><span>🏦</span>החזרנו ${r.repaid} ₪ מההלוואה. ${n.loan ? `נשארו ${n.loan} ₪.` : 'זהו, הכול הוחזר!'}</p>` : ''}${groveNews(r.grove)}${truckNews(r.truck)}${factoryNews(r.factory)}${projectRows(n)}`;
   }
   // סיכום של כל הדוכנים
   function overview(first) {

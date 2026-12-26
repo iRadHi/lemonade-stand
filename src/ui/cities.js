@@ -54,7 +54,7 @@ async function sure(n) {
   const idle = C.lineup(n).filter(r => r.kind === 'closed' || r.kind === 'poor'), many = idle.length > 1;
   return !idle.length || await dialog(`<h2>לפתוח את היום?</h2><p>${idle.map(r => city(r.id).name).join(', ')}: ${many ? 'הדוכנים סגורים' : 'הדוכן סגור'} היום ולא ${many ? 'ירוויחו' : 'ירוויח'} כלום.</p>`, ['פותחים', 'חזרה']) === 0;
 }
-const goButton = (n, rows) => { const open = rows.filter(r => r.plan); return `<button class="main" data-act="go" ${open.length || rows.some(r => r.kind === 'rest') ? '' : 'disabled'}>פותחים את היום<small>${open.length ? `${open.length} מתוך ${rows.length} דוכנים, מוציאים ${num(open.reduce((v, r) => v + r.out, C.truckOut(n)))} ₪` : rows.some(r => r.kind === 'rest') ? 'כל הדוכנים נחים היום' : 'קודם נכנסים לדוכן'}</small></button>`; };
+const goButton = (n, rows) => { const open = rows.filter(r => r.plan); return `<button class="main" data-act="go" ${open.length || rows.some(r => r.kind === 'rest') ? '' : 'disabled'}>פותחים את היום<small>${open.length ? `${open.length} מתוך ${rows.length} דוכנים, מוציאים ${num(open.reduce((v, r) => v + r.out, C.projectsOut(n)))} ₪` : rows.some(r => r.kind === 'rest') ? 'כל הדוכנים נחים היום' : 'קודם נכנסים לדוכן'}</small></button>`; };
 
 /* ---------- הוראות למנהל: מי, איפה וכמה כסף. ומיד רואים מה הוא יעשה היום ---------- */
 async function orders(panel, n, id, changed) {

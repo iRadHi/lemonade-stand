@@ -89,4 +89,10 @@ export function canvas(w, h, draw, repeat) {
   t.redraw(draw);
   return t;
 }
+// שלט עם כתב עברי. מצויר שוב כשהגופן נטען
+export function board(text, w, h, { back = '#fff4d2', ink = '#e0483c', size = 0.7 } = {}) {
+  const H = 200, W = Math.round(H * w / h), map = canvas(W, H, () => {}), write = x => { x.fillStyle = back; x.fillRect(0, 0, W, H); x.direction = 'rtl'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `900 ${H * size}px "Rubik Variable", sans-serif`; x.fillStyle = ink; x.fillText(text, W / 2, H / 2 + 8, W * 0.92); };
+  map.redraw(write); document.fonts.load('900 40px "Rubik Variable"', text).then(() => map.redraw(write));
+  return mesh(new T.PlaneGeometry(w, h), new T.MeshStandardMaterial({ map, roughness: 0.7 }), false);
+}
 export function speckle(x, w, h, list, n, seed, size = 2) { const R = rng(seed); for (let i = 0; i < n; i++) { x.globalAlpha = 0.08 + R() * 0.22; x.fillStyle = list[R() * list.length | 0]; const s = size * (0.4 + R()); x.fillRect(R() * w, R() * h, s, s); } x.globalAlpha = 1; }

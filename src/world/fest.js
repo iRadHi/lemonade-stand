@@ -5,6 +5,15 @@ import { panes, plane, lawnMap, tree, hills, plant, grass, GREEN, DEEP } from '.
 import { person } from './people.js';
 
 const X = Math.PI / 2, COLORS = ['#ff6f61', '#ffd34d', '#4fb8b0', '#b58ad0', '#5aa6e8', '#ff9f43'];
+// גלגל ענק. מחזיר פונקציה שמסובבת אותו
+export function ferris(to, hub) {
+  const wheel = new T.Group(), all = (g, L) => g.add(mesh(fuse(L), solid)), W = [], legs = []; wheel.position.set(...hub); to.add(wheel);
+  for (const z of [-0.22, 0.22]) W.push({ g: new T.TorusGeometry(2.1, 0.045, 6, 44), c: '#ff6f61', p: [0, 0, z] }); for (let i = 0; i < 6; i++) W.push({ g: box(4.2, 0.05, 0.05, 0.01), c: '#fffaf0', r: [0, 0, i * Math.PI / 6] }); W.push({ g: rod(0.2, 0.2, 0.6, 16), c: '#ffd34d', r: [X, 0, 0] }); all(wheel, W);
+  for (const s of [-1, 1]) legs.push({ g: box(0.12, 3.1, 0.12, 0.02), c: '#5a86c9', p: [hub[0] + s * 0.62, hub[1] - 1.4, hub[2] - 0.45], r: [0, 0, s * 0.42] }); all(to, legs);
+  const geo = COLORS.map(c => fuse([{ g: box(0.5, 0.3, 0.42, 0.08), c, p: [0, -0.42, 0] }, { g: new T.ConeGeometry(0.36, 0.2, 8), c: '#fffaf0', p: [0, -0.02, 0] }, { g: rod(0.02, 0.02, 0.34, 6), c: '#fffaf0', p: [0, -0.18, 0] }]));
+  const cabins = Array.from({ length: 12 }, (_, i) => { const m = mesh(geo[i % 6], solid, false); to.add(m); return m; });
+  return a => { wheel.rotation.z = a; cabins.forEach((c, i) => { const q = a + i * Math.PI / 6; c.position.set(hub[0] + Math.cos(q) * 2.1, hub[1] + Math.sin(q) * 2.1, hub[2]); }); };
+}
 export function fest() {
   const root = new T.Group(), R = rng(401), G = [], van = new T.Group(), yard = new T.Group(), fair = new T.Group();
   root.add(van, yard, fair);
@@ -55,12 +64,8 @@ export function fest() {
   const plan = group(yard, put => { put(box(1.3, 0.04, 0.8, 0.01), '#4f87c9', [0, 0.78, -0.5], [0.35, 0, 0]); put(box(0.7, 0.045, 0.3, 0.01), '#cfe2f7', [-0.05, 0.785, -0.5], [0.35, 0, 0]); for (const x of [-0.55, 0.55]) for (const z of [-0.8, -0.2]) put(box(0.06, 0.76, 0.06, 0.01), '#c98647', [x, 0.38, z]); });
 
   /* ---------- הפסטיבל: גלגל ענק, אוהלים, דגלים וקהל ---------- */
-  const wheel = new T.Group(), hub = [3.1, 2.75, -6.2]; wheel.position.set(...hub); fair.add(wheel);
-  group(wheel, put => { for (const z of [-0.22, 0.22]) put(new T.TorusGeometry(2.1, 0.045, 6, 44), '#ff6f61', [0, 0, z]); for (let i = 0; i < 6; i++) put(box(4.2, 0.05, 0.05, 0.01), '#fffaf0', [0, 0, 0], [0, 0, i * Math.PI / 6]); put(rod(0.2, 0.2, 0.6, 16), '#ffd34d', [0, 0, 0], [X, 0, 0]); });
-  const cabGeo = COLORS.map(c => fuse([{ g: box(0.5, 0.3, 0.42, 0.08), c, p: [0, -0.42, 0] }, { g: new T.ConeGeometry(0.36, 0.2, 8), c: '#fffaf0', p: [0, -0.02, 0] }, { g: rod(0.02, 0.02, 0.34, 6), c: '#fffaf0', p: [0, -0.18, 0] }]));
-  const cabins = Array.from({ length: 12 }, (_, i) => { const m = mesh(cabGeo[i % 6], solid, false); fair.add(m); return m; });
+  const turn = ferris(fair, [3.1, 2.75, -6.2]);
   group(fair, put => {
-    for (const s of [-1, 1]) put(box(0.12, 3.1, 0.12, 0.02), '#5a86c9', [hub[0] + s * 0.62, 1.35, hub[2] - 0.45], [0, 0, s * 0.42]);
     for (const [x, z, c] of [[-3.1, -3.6, '#ff6f61'], [-0.9, -5.2, '#4fb8b0']]) for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; put(new T.ConeGeometry(1.25, 0.95, 2, 1, true, a, Math.PI / 6), i % 2 ? '#fffaf0' : c, [x, 2.05, z]); put(new T.CylinderGeometry(1.05, 1.05, 1.6, 2, 1, true, a, Math.PI / 6), i % 2 ? '#fffaf0' : c, [x, 0.8, z]); }
     for (let i = 0; i < 26; i++) { const u = i / 25; put(new T.ConeGeometry(0.09, 0.2, 3), COLORS[i % 6], [-4 + u * 8, 3.25 - Math.sin(u * Math.PI) * 0.45, -2.1], [Math.PI, 0, 0], [1, 1, 0.2]); }
     for (const x of [-4, 4]) put(rod(0.05, 0.06, 3.4, 8), '#fffaf0', [x, 1.6, -2.1]);
@@ -75,8 +80,7 @@ export function fest() {
     cheer() { if (shown === 3) for (const m of [seller, ...crowd]) m.jump(3); },
     tick(dt) {
       if (shown < 3) return;
-      const a = clock.value * 0.16; wheel.rotation.z = a; big.rotation.y = Math.sin(clock.value * 0.7) * 0.4;
-      cabins.forEach((c, i) => { const q = a + i * Math.PI / 6; c.position.set(hub[0] + Math.cos(q) * 2.1, hub[1] + Math.sin(q) * 2.1, hub[2]); });
+      turn(clock.value * 0.16); big.rotation.y = Math.sin(clock.value * 0.7) * 0.4;
       if ((next -= dt) < 0) { next = 0.8 + Math.random() * 1.4; const m = crowd[Math.random() * crowd.length | 0]; if (Math.random() < 0.5) m.jump(1); else m.talk = 1.2; if (Math.random() < 0.4) seller.talk = 1; }
       seller.tick(dt); for (const m of crowd) m.tick(dt);
     }

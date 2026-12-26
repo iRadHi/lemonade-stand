@@ -1,9 +1,9 @@
 // הרשת: כמה דוכנים, יום משותף וקופה אחת. בלי DOM. ההסברים ב-GAME-DESIGN.md
-import { CITIES, START, SETUP, GRANDMA, LOAN, MONTH, LOG, BOSSES, BUDGETS, PERKS, LIMITS, GROVE, TRUCK, FESTS, LEAVE } from './data.js';
+import { CITIES, START, SETUP, GRANDMA, LOAN, MONTH, LOG, BOSSES, BUDGETS, PERKS, LIMITS, GROVE, TRUCK, FESTS, FACTORY, PARK, LEAVE } from './data.js';
 import * as E from './economy.js';
 
-const newGrove = () => ({ paid: 0, lemons: 0, pick: 'stands', market: 1.1 }), newTruck = () => ({ paid: 0, offers: null, go: null, stay: false });
-export const newNet = () => ({ day: 1, phase: 'morning', cash: START.cash, stands: {}, perks: { supplier: 0, brand: 0, forecast: 0 }, loan: 0, grove: newGrove(), truck: newTruck(), granny: null, month: 0, best: null, watch: null, report: null });
+const newGrove = () => ({ paid: 0, lemons: 0, pick: 'stands', market: 1.1 }), newTruck = () => ({ paid: 0, offers: null, go: null, stay: false }), newFactory = () => ({ paid: 0, offers: null, deal: null, night: false }), newPark = () => ({ paid: 0, day: null });
+export const newNet = () => ({ day: 1, phase: 'morning', cash: START.cash, stands: {}, perks: { supplier: 0, brand: 0, forecast: 0 }, loan: 0, grove: newGrove(), truck: newTruck(), factory: newFactory(), park: newPark(), granny: null, month: 0, best: null, watch: null, report: null });
 export const ids = n => CITIES.map(c => c.id).filter(id => n.stands[id]);
 // top: הרווח המצטבר הכי גבוה שהיה. כוכב שהושג לא נעלם אחרי יום הפסד
 export const starsIn = (n, id) => (n.stands[id] ? E.stars(n.stands[id].top, E.goals(n.stands[id])) : 0);
@@ -22,7 +22,7 @@ export function openStand(n, id, rnd = Math.random) {
 
 /* ---------- בוקר: מי מקבל כמה מהקופה ---------- */
 // מה שפנוי לדוכן אחד: הקופה, פחות מה שכבר תוכנן בדוכנים אחרים. מנהלים מקבלים ממה שנשאר
-export const free = (n, id) => ids(n).filter(x => x !== id && n.stands[x].ready).reduce((c, x) => c - E.outlay(n.stands[x]), n.cash - truckOut(n));
+export const free = (n, id) => ids(n).filter(x => x !== id && n.stands[x].ready).reduce((c, x) => c - E.outlay(n.stands[x]), n.cash - projectsOut(n));
 export function enter(n, id) { const s = n.stands[id]; s.cash = free(n, id); E.refit(s); return s; }
 export function answer(n, s, yes) { const before = s.cash; E.answer(s, yes); n.cash += s.cash - before; }
 
@@ -68,13 +68,13 @@ export function openDay(n, rnd = Math.random) {
   const show = open.some(r => r.kind === 'self') ? open.filter(r => r.kind === 'self') : open;
   if (!show.some(r => r.id === n.watch)) n.watch = show[0]?.id || null;
   const crowds = {}, selling = grown(n) && n.grove.pick === 'sell', grove = { lemons: 0, worth: 0, sold: selling }; let crate = harvest(n);
-  const van = truckOut(n), truck = n.truck.go && festival(n, rnd);
+  const aside = projectsOut(n), truck = n.truck.go && festival(n, rnd), factory = n.factory.deal && produce(n, rnd);
   // הלימונים מהפרדס הולכים קודם למקום שבו הלימון הכי יקר היום
   for (const { id, kind, plan, cash } of [...list].sort((a, b) => E.prices(n.stands[b.id]).lemon - E.prices(n.stands[a.id]).lemon)) {
     const s = n.stands[id];
     if (!plan) { E.skipDay(s); rows.push({ id, kind, profit: 0 }); continue; }
     const mine = s.plan, spot = E.places(s)[plan.place].id, boss = kind === 'boss' && BOSSES[s.boss.id];
-    if (boss) { s.plan = plan; s.cash = cash; s.reach = boss.reach; } else s.cash = before - van - list.reduce((v, r) => v + (r.kind === 'self' && r.id !== id ? r.out : 0), 0);
+    if (boss) { s.plan = plan; s.cash = cash; s.reach = boss.reach; } else s.cash = before - aside - list.reduce((v, r) => v + (r.kind === 'self' && r.id !== id ? r.out : 0), 0);
     const had = s.cash, worth = E.prices(s).lemon, customers = E.openDay(s, rnd), picked = Math.min(crate, Math.round((s.report.sold + s.report.given) * plan.lemon / 8)), saved = Math.round(picked * worth);
     crate -= picked; grove.lemons += picked; grove.worth += saved; s.cash += saved; s.report.grove = saved;
     const profit = s.cash - had - (boss ? boss.wage : 0);
@@ -87,15 +87,16 @@ export function openDay(n, rnd = Math.random) {
   rows.sort((a, b) => ids(n).indexOf(a.id) - ids(n).indexOf(b.id)); if (selling) { grove.lemons = n.grove.lemons; grove.worth = Math.round(grove.lemons * n.grove.market); n.cash += grove.worth; }
   n.grove.lemons -= grove.lemons;
   if (truck) n.cash += truck.profit;
+  if (factory) n.cash += factory.profit;
   Object.assign(n.truck, { offers: null, go: null, stay: false });
   rows.forEach(({ id, kind, profit }) => note(n, id, kind, profit));
-  const sum = rows.reduce((v, r) => v + r.profit, 0) + (selling ? grove.worth : 0) + (truck ? truck.profit : 0);
+  const sum = rows.reduce((v, r) => v + r.profit, 0) + (selling ? grove.worth : 0) + (truck ? truck.profit : 0) + (factory ? factory.profit : 0);
   n.month += sum;
   const repaid = Math.min(n.loan, LOAN.pay, Math.max(0, n.cash - GRANDMA.below));
   n.loan -= repaid; n.cash -= repaid;
   let gift = 0;
   if (n.cash < GRANDMA.below && (n.granny === null || n.day - n.granny >= GRANDMA.every)) { gift = GRANDMA.gift; n.cash += gift; n.granny = n.day; }
-  n.report = { rows, sum, before, repaid, gift, grove, truck, out: open.reduce((v, r) => v + r.out, 0) };
+  n.report = { rows, sum, before, repaid, gift, grove, truck, factory, out: open.reduce((v, r) => v + r.out, 0) };
   n.phase = 'evening'; share(n);
   return crowds;
 }
@@ -128,6 +129,7 @@ export function nextDay(n, rnd = Math.random) {
   n.day++; n.phase = 'morning'; n.report = null; share(n);
   ids(n).forEach(id => { const s = n.stands[id]; s.ready = false; s.slip = rnd(); E.nextDay(s, rnd); });
   if (built(n, 'truck') && !festivalIn(n)) n.truck.offers = offers(n, rnd);
+  if (built(n, 'factory') && !n.factory.deal) n.factory.offers ||= tenders(rnd);
 }
 
 /* ---------- שיפורים והלוואה ---------- */
@@ -142,17 +144,19 @@ export function buyPerk(n, id) {
 export function borrow(n) { if (n.loan) return false; n.loan = LOAN.total; n.cash += LOAN.amount; share(n); return true; }
 
 /* ---------- הפרויקטים הגדולים: נבנים לפי הסדר, ומשלמים בחלקים ---------- */
-export const PROJECTS = { grove: GROVE, truck: TRUCK };
+export const PROJECTS = { grove: GROVE, truck: TRUCK, factory: FACTORY, park: PARK };
 export const built = (n, id) => n[id].paid >= PROJECTS[id].price;
 export const nextProject = n => Object.keys(PROJECTS).find(id => !built(n, id));
 // 0 עוד לא התחיל, 3 גמור
 export const stage = (n, id) => Math.floor(n[id].paid / PROJECTS[id].price * 3);
 // כמה אפשר לשים עכשיו
 export const spare = n => Math.max(0, Math.floor(free(n)) - LEAVE);
-export function pay(n, id, sum) {
+export function pay(n, id, sum, rnd = Math.random) {
   sum = Math.min(Math.floor(sum), PROJECTS[id].price - n[id].paid);
   if (id !== nextProject(n) || sum <= 0 || spare(n) < sum) return false;
   n.cash -= sum; n[id].paid += sum; if (grown(n) && id === 'grove') n.grove.lemons = GROVE.start;
+  if (built(n, id) && id === 'factory') n.factory.offers = tenders(rnd);
+  if (built(n, id) && id === 'park') n.park.day = n.day;
   share(n); return true;
 }
 
@@ -191,9 +195,40 @@ function festival(n, rnd) {
   return { ...offer, cups, came, sold, income: sold * price, cost: cups * TRUCK.unit, fee, sky: n.stands[offer.city].weather.sky, profit: sold * price - truckOut(n) };
 }
 
+/* ---------- המפעל והחוזה עם הסופר ---------- */
+// שלושה חוזים לאותו שבוע: אותו קצב ייצור, ומחיר אחר לכל גודל
+function tenders(rnd) {
+  const one = list => list[Math.floor(rnd() * list.length)], pace = one(FACTORY.pace);
+  return FACTORY.sizes.map(cups => ({ cups, price: one(FACTORY.pays), pace }));
+}
+export const mustSign = n => !!n.factory.offers && !n.factory.deal;
+// אפשר להתחרט עד שפותחים את היום
+export function sign(n, at) { if (n.factory.offers) { n.factory.deal = { ...n.factory.offers[at], at, left: FACTORY.days, made: 0, spent: 0 }; n.factory.night = false; } }
+export const nightOut = n => (n.factory.night ? FACTORY.night : 0);
+export function night(n, on) { n.factory.night = on && !!n.factory.deal; if (free(n) >= 0) return true; n.factory.night = false; return false; }
+// כמה צפוי להיות בסוף השבוע בלי משמרות לילה, וכמה משמרות חסרות כדי לעמוד בחוזה
+export const heading = d => Math.round(d.made + d.pace * (1 - FACTORY.fail) * d.left);
+export const nights = d => Math.max(0, Math.ceil((d.cups - heading(d)) / FACTORY.extra));
+function produce(n, rnd) {
+  const f = n.factory, d = f.deal, broken = rnd() < FACTORY.fail, out = nightOut(n);
+  const made = (broken ? 0 : Math.round(d.pace * (1 + (rnd() * 2 - 1) * FACTORY.spread))) + (f.night ? FACTORY.extra : 0);
+  d.made += made; d.left--; d.spent += out;
+  const r = { made, broken, night: out, cups: d.cups, total: d.made, left: d.left, end: null, profit: -out };
+  if (!d.left) {
+    // הקנס אף פעם לא גדול ממה שהסופר משלם
+    const given = Math.min(d.made, d.cups), short = d.cups - given, income = given * d.price, spare = (d.made - given) * FACTORY.spare, fine = Math.min(income, short * FACTORY.fine);
+    r.end = { given, short, income, over: d.made - given, spare, fine, spent: d.spent, price: d.price, profit: income + spare - fine - d.spent };
+    r.profit += income + spare - fine; f.deal = null;
+  }
+  f.night = false; f.offers = null;
+  return r;
+}
+// כסף ששמור להיום לפרויקטים, לפני הדוכנים
+export const projectsOut = n => truckOut(n) + nightOut(n);
+
 /* ---------- שמירות ---------- */
 // אחרי טעינה כל הדוכנים שוב חולקים את אותם שיפורים
-export function revive(n) { n.grove ||= newGrove(); n.truck ||= newTruck(); ids(n).forEach(id => { n.stands[id].perks = n.perks; }); return n; }
+export function revive(n) { n.grove ||= newGrove(); n.truck ||= newTruck(); n.factory ||= newFactory(); n.park ||= newPark(); ids(n).forEach(id => { n.stands[id].perks = n.perks; }); return n; }
 // מי ששיחק בעונות: העונה שבאמצע וכל עיר עם כוכבים הופכות לדוכנים, והקופות מתאחדות
 export function migrate(season, chain, best, rnd = Math.random) {
   const n = newNet(), OLD = [400, 900, 3000];

@@ -64,7 +64,7 @@ function beat() {
   const { place, sky, night } = scene, t = ac.currentTime, dry = place !== 'mall', wet = dry && sky === 'rain';
   beds.wind.setTargetAtTime(dry ? 0.035 + 0.02 * Math.sin(t * 0.4) : 0.008, t, 0.8);
   beds.sea.setTargetAtTime(place === 'beach' || place === 'reef' ? 0.05 + 0.1 * Math.max(0, Math.sin(t * 0.75)) ** 2 : 0, t, 0.5);
-  beds.crowd.setTargetAtTime((place === 'mall' ? 0.055 : place === 'fest' ? 0.045 : place === 'gate' || place === 'boulevard' ? 0.02 : 0) * (1 + 0.36 * Math.sin(t * 1.9) * Math.sin(t * 0.7)), t, 0.6);
+  beds.crowd.setTargetAtTime((place === 'mall' ? 0.055 : place === 'fest' || place === 'lemonpark' ? 0.045 : place === 'gate' || place === 'boulevard' ? 0.02 : 0) * (1 + 0.36 * Math.sin(t * 1.9) * Math.sin(t * 0.7)), t, 0.6);
   beds.rain.setTargetAtTime(wet ? 0.055 : 0, t, 0.8);
   if ((wait -= 0.12) < 0) {
     wait = 2 + Math.random() * 4;

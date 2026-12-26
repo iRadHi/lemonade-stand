@@ -64,6 +64,9 @@ export const FESTS = {
   food: { icon: '🍽️', name: 'פסטיבל אוכל', price: 12, fee: 1000, crowd: [550, 750], by: 'rep', info: 'קהל בררן. באים לפי המוניטין שלכם בעיר' },
   beach: { icon: '🏖️', name: 'מסיבת חוף', price: 9, fee: 500, crowd: [600, 800], by: 'heat', info: 'ככל שחם יותר, באים יותר' }
 };
+// המפעל: הסופר מציע שלושה חוזים, ויש days ימים לייצר. pace: כמה בקבוקים ביום בשבוע הזה, פלוס מינוס spread. fail: הסיכוי שמכונה נתקעת ליום. night: משמרת לילה שמוסיפה extra בקבוקים. fine: קנס על בקבוק שחסר. spare: מחיר לבקבוק מיותר
+export const FACTORY = { price: 30000, days: 7, pace: [70, 100, 130], spread: 0.3, fail: 0.12, night: 400, extra: 50, fine: 5, spare: 2, sizes: [400, 600, 800], pays: [6, 7, 8] };
+export const PARK = { price: 60000 };          // היעד האחרון: חגיגה, ואחריה ממשיכים לשחק
 export const LEAVE = 300;          // כשמשלמים על פרויקט, זה תמיד נשאר בקופה ליום עצמו
 
 export const ADS = {
