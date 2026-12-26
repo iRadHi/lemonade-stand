@@ -4,7 +4,7 @@ import * as C from '../rules/chain.js';
 import { SKIES, CITIES, MONTH, UPGRADES, LIMITS, ADS, EVENT, EVENTS, WAGE, PRICES, BOSSES } from '../rules/data.js';
 import { load, save } from '../save.js';
 import { pop, coin, happy } from '../audio.js';
-import { screen, dialog, num } from './dom.js';
+import { screen, dialog, num, el, refresh } from './dom.js';
 import { map, board, journal, did, network, city, netHud, rivalText, ready, wearBox } from './cities.js';
 import { grove, groveRow, groveNews } from './grove.js';
 
@@ -31,6 +31,12 @@ const shekel = v => `${+v.toFixed(2)} ₪`;
 // הרשת. מי ששיחק בעונות נפרדות מקבל רשת מהעונה, מהכוכבים ומהשיא שלו
 export const loadNet = () => { const n = load('net'); return n ? C.revive(n) : C.migrate(load('regular'), load('chain'), load('best')); };
 
+// כל השדרוגים של דוכן אחד
+const shelf = (s, cash, bought) => `<div class="n-shop">${Object.entries(UPGRADES).map(([k, u]) => {
+  const lv = E.level(s, k), price = E.nextPrice(s, k), dots = u.price.length > 1 ? `<span class="n-dots" role="img" aria-label="רמה ${lv} מתוך ${u.price.length}">${u.price.map((_, i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join('')}</span>` : '';
+  return `<button data-act="${k}" ${!price || cash < price ? 'disabled' : ''} class="${price ? '' : 'own'} ${bought === k ? 'new' : ''}"><i class="n-icon">${u.icon}</i><b>${u.name}</b><small>${u.info}</small>${dots}<em>${price ? `${price} ₪` : '✓ יש'}</em></button>`;
+}).join('')}</div>`;
+
 export async function regular(world, panel, hud, toMap) {
   const n = loadNet(), keep = () => save('net', n);
   let s;          // הדוכן שמסתכלים עליו עכשיו
@@ -39,9 +45,28 @@ export async function regular(world, panel, hud, toMap) {
   const gear = () => world.gear(gearOf(s));
   const dress = () => { gear(); world.place(E.places(s)[s.plan.place].id); world.size(E.level(s, 'stand')); world.view(n.phase); world.level(1); world.weather(n.phase === 'morning' ? s.forecast.sky : s.weather.sky); world.stand(iconsOf(s)); };
 
+  // העגלה בשורה העליונה: תמיד באותו מקום, מכל מסך, לכל הדוכנים. נסתרת רק כשהיום רץ
+  const cart = document.querySelector('.cart');
+  cart.onclick = () => {
+    let id = s?.city || C.ids(n)[0], bought = '';
+    const d = el('modal cart-box', '', 'dialog'), cash = () => (n.phase === 'morning' ? C.free(n, id) : n.cash);
+    const show = () => { d.innerHTML = `<div class="n-top"><span>🛒 שדרוגים: ${city(id).name}</span><span>🪙 <b>${num(cash())} ₪</b></span></div>
+      ${C.ids(n).length > 1 ? `<div class="b-tabs">${C.ids(n).map(x => `<button class="soft ${x === id ? 'on' : ''}" data-at="${x}" aria-pressed="${x === id}" aria-label="${city(x).name}">${city(x).icon}${ready(n, n.stands[x])}</button>`).join('')}</div>` : ''}
+      ${shelf(n.stands[id], cash(), bought)}<button class="main wide" data-at="close">סגירה</button>`; };
+    d.onclick = e => {
+      const b = e.target.closest('button'); if (!b || b.disabled) return;
+      if (b.dataset.at === 'close') { d.close(); return; }
+      bought = '';
+      if (b.dataset.at) { id = b.dataset.at; pop(4); } else if (C.buyUpgrade(n, n.stands[id], b.dataset.act)) { bought = b.dataset.act; happy(); }
+      show();
+    };
+    d.onclose = () => { d.remove(); if (s) { if (n.phase === 'morning') C.enter(n, s.city); gear(); world.size(E.level(s, 'stand')); world.stand(iconsOf(s)); } keep(); hud.querySelector('b').textContent = num(n.cash); refresh(); };
+    pop(3); show(); document.body.append(d); d.showModal();
+  };
+
   for (;;) {
     keep(); world.clear();
-    if (n.phase === 'morning') { await planDay(); const crowds = C.openDay(n); keep(); if (n.watch) { use(n.watch); await day(crowds); } }
+    if (n.phase === 'morning') { await planDay(); cart.hidden = true; const crowds = C.openDay(n); keep(); if (n.watch) { use(n.watch); await day(crowds); } }
     use(n.watch || C.ids(n)[0]); world.clear(); dress(); showHud();
     await evening();
     if (C.monthEnds(n)) await monthEnd();
@@ -56,6 +81,7 @@ export async function regular(world, panel, hud, toMap) {
     let from = 'map';
     for (;;) {
       if (at === 'go') return;
+      cart.hidden = !C.ids(n).length;
       if (at === 'grove') { await grove(world, panel, hud, n, keep); at = from; continue; }
       if (at === 'map' || at === 'board') { from = at; at = await (at === 'map' ? map : board)(panel, hud, n, keep); continue; }
       if (at.startsWith('shop-')) { use(at.slice(5)); await morningShop(); at = 'board'; continue; }
@@ -243,7 +269,7 @@ export async function regular(world, panel, hud, toMap) {
 
   /* ---------- ערב ---------- */
   async function evening() {
-    panel.classList.add('night');
+    panel.classList.add('night'); cart.hidden = false;
     if (n.report.sum > 0) world.cheer();
     const many = C.ids(n).length > 1 || !s.report;          // גם דוכן יחיד שהמנהל לא פתח
     for (let first = true, act; ; first = false) {
@@ -328,10 +354,7 @@ export async function regular(world, panel, hud, toMap) {
     return screen(panel, () => `
       <div class="n-top"><span>שדרוגים${C.ids(n).length > 1 ? `: ${E.cityOf(s).name}` : ' לדוכן'}</span><span>🥤 עד ${E.fullCapacity(s)} כוסות ביום</span></div>
       ${short()}
-      <div class="n-shop">${Object.entries(UPGRADES).map(([k, u]) => {
-        const lv = E.level(s, k), price = E.nextPrice(s, k), dots = u.price.length > 1 ? `<span class="n-dots" role="img" aria-label="רמה ${lv} מתוך ${u.price.length}">${u.price.map((_, i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join('')}</span>` : '';
-        return `<button data-act="${k}" ${!price || s.cash < price ? 'disabled' : ''} class="${price ? '' : 'own'} ${bought === k ? 'new' : ''}"><i class="n-icon">${u.icon}</i><b>${u.name}</b><small>${u.info}</small>${dots}<em>${price ? `${price} ₪` : '✓ יש'}</em></button>`;
-      }).join('')}</div>
+      ${shelf(s, s.cash, bought)}
       <div class="n-go"><button class="main" data-act="back">חזרה</button></div>`,
     act => { if (act === 'back') { pop(2); return true; } bought = ''; if (C.buyUpgrade(n, s, act)) { bought = act; happy(); keep(); dress(); showHud(); world.cheer(); } });
   }

@@ -3,15 +3,16 @@ export const wait = ms => new Promise(r => setTimeout(r, ms));
 export const num = n => Math.round(n).toLocaleString('he-IL');
 
 // מצייר פאנל ומחכה ללחיצה על כפתור עם data-act. on(act) מחזיר undefined כדי להישאר במסך, או ערך כדי לסיים
+export let refresh = () => {};          // מצייר שוב את המסך הנוכחי, אחרי שמשהו השתנה מחוץ לו
 export function screen(panel, draw, on) {
   return new Promise(done => {
     const show = () => { panel.innerHTML = draw(); };
-    show();
+    show(); refresh = show;
     panel.onclick = e => {
       const b = e.target.closest('[data-act]');
       if (!b || b.disabled) return;
       const act = b.dataset.act, r = on(act);
-      if (r !== undefined) { panel.onclick = null; done(r); return; }
+      if (r !== undefined) { panel.onclick = null; refresh = () => {}; done(r); return; }
       show();
       const again = panel.querySelector(`[data-act="${act}"]:not(:disabled)`);
       if (again) again.focus({ preventScroll: true });

@@ -131,7 +131,7 @@ export function createWorld(root) {
   const HANDS = [new T.Vector3(STAND_X + JUICER.x, JUICER.y + 0.05, JUICER.z), new T.Vector3(STAND_X - 0.76, 1.12, -0.05)];
   function hire(n) {
     while (crew.length > n) { const h = crew.pop(); scene.remove(h.m.root); h.m.dispose(); }
-    while (crew.length < n) { const i = crew.length, m = person('helper' + i); m.root.position.set(STAND_X - 0.1 - i * 0.53, 0.13, -0.6); m.ground = 0.13; m.root.children[0].castShadow = false; scene.add(m.root); crew.push({ m, i, t: i * 1.7, to: new T.Vector3() }); }
+    while (crew.length < n) { const i = crew.length, m = person('helper' + i); m.root.position.set(STAND_X - 0.1 - i * 0.53, 0.13, -0.6); m.ground = 0.13; m.root.children[0].castShadow = false; m.root.visible = !town.solo; scene.add(m.root); crew.push({ m, i, t: i * 1.7, to: new T.Vector3() }); }
   }
   function work(h, dt) {
     h.t += dt; const busy = h.t % 5 < 3.4, a = [...active][h.i % Math.max(1, active.size)];

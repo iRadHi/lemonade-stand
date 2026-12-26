@@ -14,7 +14,7 @@ import { canInstall, install } from './install.js';
 import { dialog, num, wait } from './ui/dom.js';
 
 const app = document.getElementById('app');
-app.innerHTML = '<header hidden><button class="home" aria-label="למסך הפתיחה">🏠</button><div class="hud"></div></header><button class="mute"></button><div class="world"></div><main class="panel"></main>';
+app.innerHTML = '<header hidden><button class="home" aria-label="למסך הפתיחה">🏠</button><div class="hud"></div><button class="cart" hidden>🛒<small>שדרוגים</small></button></header><button class="mute"></button><div class="world"></div><main class="panel"></main>';
 const [header, hud, root, panel] = ['header', '.hud', '.world', '.panel'].map(q => app.querySelector(q));
 const world = createWorld(root);
 // הכול נשמר בכל שלב, אז טעינה מחדש היא הדרך הפשוטה לעצור כל מה שרץ
